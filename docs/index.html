@@ -26,14 +26,24 @@
   body.view #tools { top: 12px; bottom: auto }
   #mePanel { position: fixed; left: 12px; right: 12px; bottom: 12px; background: #1d1430ee; border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px 12px }
   body.view.land #mePanel { left: auto; top: 12px; width: 250px; overflow-y: auto } /* 가로 화면: 오른쪽 칸 */
-  #faceRow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px }
-  #faceRow button { padding: 3px; border: 2px solid var(--line); border-radius: 10px; background: #120c20; cursor: pointer; min-width: 0 }
-  #faceRow button:active { border-color: var(--amber) }
-  #faceRow .acts { grid-column: 1 / -1; display: flex; gap: 6px }
-  #faceRow .acts button { flex: 1; font: 16px 'Do Hyeon'; color: var(--ink); padding: 6px 0 }
-  #faceRow .acts button.on { background: linear-gradient(#ffc969, var(--amber)); color: #2b1a00; border-color: var(--amber) }
-  #faceRow .acts button:disabled { opacity: .6 }
-  #faceRow canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated }
+  #mePanel .ctl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 8px }
+  .pad { display: grid; grid-template-areas: '. u .' 'l . r' '. d .'; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 40px); gap: 3px }
+  .pad button { font-size: 18px; border: 2px solid var(--line); border-radius: 10px; background: #120c20; color: var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer }
+  .pad button.on { background: var(--amber); color: #2b1a00; border-color: var(--amber) }
+  .pad .u { grid-area: u } .pad .l { grid-area: l } .pad .r { grid-area: r } .pad .d { grid-area: d }
+  #faceRow { display: grid; gap: 6px }
+  #faceRow button { font: 16px 'Do Hyeon'; color: var(--ink); padding: 8px 0; border: 2px solid var(--line); border-radius: 10px; background: #120c20; cursor: pointer; min-width: 0 }
+  #faceRow button.on { background: linear-gradient(#ffc969, var(--amber)); color: #2b1a00; border-color: var(--amber) }
+  #faceRow button:disabled { opacity: .6 }
+  body.view.land #mePanel .ctl { grid-template-columns: 1fr }
+  body.view.land .pad { justify-content: center }
+  #facePick { position: fixed; inset: 0; z-index: 7; background: #0008; display: flex; align-items: flex-end; justify-content: center; padding: 12px }
+  #facePick .sheet { width: min(420px, 100%); background: #1d1430; border: 2px solid var(--amber); border-radius: 16px; padding: 12px; animation: holdIn .2s both }
+  #facePick p { margin: 0 0 8px; text-align: center; font: 18px 'Do Hyeon'; color: var(--amber) }
+  #faceGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
+  #faceGrid button { padding: 3px; border: 2px solid var(--line); border-radius: 10px; background: #120c20; cursor: pointer; min-width: 0 }
+  #faceGrid button:active { border-color: var(--amber) }
+  #faceGrid canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated }
   #mePanel p { margin: 0 0 8px; font-size: 14px; color: var(--sub); text-align: center }
   #msgForm { display: flex; gap: 8px }
   #msgForm input { flex: 1; min-width: 0; font: 16px 'Gowun Dodum', sans-serif; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--line); background: #120c20; color: var(--ink) }
@@ -179,8 +189,10 @@
 
 <!-- 참가자 폰(보기 전용): 내 캐릭터 옮기기 · 한마디 -->
 <div id="mePanel" class="hide">
-  <p>바닥을 누르면 그 자리로 가요 · 얼굴 · 춤 · 잔 들기를 누르면 그대로 해요</p>
-  <div id="faceRow"></div>
+  <div class="ctl">
+    <div class="pad" aria-label="방향키"><button data-d="0,-1" class="u" aria-label="위">▲</button><button data-d="-1,0" class="l" aria-label="왼쪽">◀</button><button data-d="1,0" class="r" aria-label="오른쪽">▶</button><button data-d="0,1" class="d" aria-label="아래">▼</button></div>
+    <div id="faceRow"></div>
+  </div>
   <form id="msgForm"><input id="msgIn" maxlength="30" placeholder="한마디 남기기" autocomplete="off"><button>남기기</button></form>
 </div>
 
@@ -199,6 +211,7 @@
   <p><span id="holdLeft" class="left">5</span>초 안에 넘겨요! 안 넘기면 그 자리에서 터져요</p>
   <button id="passBtn">넘기기 💨</button>
 </div>
+<div id="facePick" class="hide"><div class="sheet"><p>표정을 골라요</p><div id="faceGrid"></div></div></div>
 <div id="playMe" class="hide"></div>
 <div id="boomMe" class="hide"></div>
 <div id="wanted" class="hide"></div>
@@ -355,10 +368,10 @@ async function poll() {
   const st = await fetch(API + '/api/state').then(r => r.json()).catch(() => null);
   if (st) apply(st);
 }
-let lastNow = 0;
+let lastNow = 0, HOST = '';
 function apply(st) { // 폴링 응답과 실시간 알림이 같은 모양으로 들어온다
   if (st.game?.now < lastNow) return; lastNow = st.game?.now || lastNow; // 늦게 도착한 옛 응답은 버린다
-  const list = st.players;
+  const list = st.players; HOST = st.host || '';
   const seen = new Set();
   for (const p of list) {
     if (p.status === 'fail') continue; // 그리다 실패했거나 아직 못 올린 사람은 회식장에 세우지 않는다
@@ -497,7 +510,7 @@ function drawChar(c) {
   }
   // 이름표
   g.font = `14px 'Do Hyeon'`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const mine = c.id === ME, loser = G.state === 'boom' && losersOf(G).includes(c.id), tag = loser ? '🚨 벌칙자 ' + c.nick : c.nick, nw = g.measureText(tag).width + 14;
+  const mine = c.id === ME, loser = G.state === 'boom' && losersOf(G).includes(c.id), tag = loser ? '🚨 벌칙자 ' + c.nick : c.id === HOST ? '👑 ' + c.nick : c.nick, nw = g.measureText(tag).width + 14;
   g.fillStyle = loser ? (Math.floor(T * 5) % 2 ? '#ff2a2a' : '#ffcf4a') : mine ? '#ffcf4a' : '#1d1430cc'; rr(c.x - nw / 2, c.y + 6, nw, 20, 6); g.fill();
   g.fillStyle = loser ? '#000' : mine ? '#2b1a00' : '#fff7e8'; g.fillText(tag, c.x, c.y + 16.5);
   // 표정 말풍선
@@ -534,7 +547,7 @@ function update(dt) {
     const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy);
     if (d < 2 && c.pinned) { c.face = 's'; c.wait = rnd(2, 5); continue } // 옮긴 자리에서는 돌아다니지 않는다
     if (d < 2) { c.face = 's'; c.tx = c.x; c.ty = c.y; continue } // 평소엔 기본 자세로 제자리
-    else { const sp = 34 * dt / d; c.x += dx * Math.min(1, sp); c.y += dy * Math.min(1, sp) }
+    else { const sp = 90 * dt / d; c.x += dx * Math.min(1, sp); c.y += dy * Math.min(1, sp) }
     c.x = Math.min(c.x, a.r - 30);
   }
   cheersT -= dt;
@@ -556,15 +569,7 @@ function bigText(t, p) {
 $('#cheersBtn').onclick = () => { cheersT = 3 };
 // 캐릭터를 누르면 내보내기(마스터 비밀번호로 서버에서 지운다)
 cv.addEventListener('click', async e => {
-  if (VIEW) {
-    const me = chars.get(ME); if (!myself || !me || cam.k > 1.02) return;
-    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / S, y = (e.clientY - r.top) / S, a = area(), [y0, y1] = FLOOR();
-    if (y < y0 - 40) return; // 벽은 못 간다
-    const clamp = v => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
-    me.pinned = [clamp((x - 50) / (a.r - 100)), clamp((y - y0) / (y1 - y0))]; me.wait = 0; me.mt = Date.now() * 10; // 서버 값이 와도 덮지 않게
-    meApi({ px: me.pinned[0], py: me.pinned[1] });
-    return;
-  }
+  if (VIEW) return; // 폰은 방향키로 움직인다
   const x = e.clientX / S, y = e.clientY / S;
   const hit = [...chars.values()].sort((p, q) => q.y - p.y).find(c => Math.abs(c.x - x) < 26 && y < c.y + 26 && y > c.y - 110);
   if (!hit || !confirm(`${hit.nick} 캐릭터를 회식장에서 내보낼까요?`)) return;
@@ -580,21 +585,37 @@ const cool = b => { b.disabled = true; setTimeout(() => b.disabled = false, 1000
 function cupLabel(c) { const b = $('#cupBtn'); if (b) { b.textContent = c.cup ? '🙌 잔 내리기' : '🍻 잔 들기'; b.classList.toggle('on', !!c.cup) } }
 // 폰: 내 표정 단추(내 캐릭터 그림으로)
 function faceButtons(c) {
-  $('#faceRow').innerHTML = '';
+  $('#faceRow').innerHTML = ''; $('#faceGrid').innerHTML = '';
   for (const k of FACES) {
     const f = c.frames[k], b = document.createElement('button'), cv2 = document.createElement('canvas'), s = Math.max(f.w, f.h);
     cv2.width = cv2.height = s; const g2 = cv2.getContext('2d'); g2.imageSmoothingEnabled = false; g2.drawImage(f.img, f.sx, f.sy, f.w, f.h, (s - f.w) / 2, (s - f.h) / 2, f.w, f.h);
     b.append(cv2); b.setAttribute('aria-label', k);
-    b.onclick = () => { act(c, k); c.et = Date.now() * 10; meApi({ emote: k }) };
-    $('#faceRow').append(b);
+    b.onclick = () => { act(c, k); c.et = Date.now() * 10; meApi({ emote: k }); $('#facePick').classList.add('hide') };
+    $('#faceGrid').append(b);
   }
-  const row = document.createElement('div'); row.className = 'acts';
+  const face = document.createElement('button'); face.textContent = '😀 표정 짓기'; face.onclick = () => $('#facePick').classList.remove('hide');
+  const row = $('#faceRow'); row.append(face);
   const dance = document.createElement('button'); dance.textContent = '💃 춤추기';
   dance.onclick = () => { act(c, 'dance'); c.et = Date.now() * 10; meApi({ emote: 'dance' }); cool(dance) };
   const cup = document.createElement('button'); cup.id = 'cupBtn';
   cup.onclick = () => { c.cup = !c.cup; c.cupAt = Date.now(); c.solo = 0; cupLabel(c); meApi({ cup: c.cup }); cool(cup) };
-  row.append(dance, cup); $('#faceRow').append(row); cupLabel(c);
+  row.append(dance, cup); cupLabel(c);
   fit();
+}
+$('#facePick').onclick = e => { if (e.target.id === 'facePick') e.currentTarget.classList.add('hide') }; // 바깥을 누르면 닫기
+// 방향키: 누르고 있는 동안 걷고, 0.4초마다 · 뗄 때 자리를 서버에 보낸다
+let padDir = null, padSent = 0;
+const clamp01 = v => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+function padSend(force) { const me = chars.get(ME); if (me?.pinned && (force || Date.now() - padSent > 400)) { padSent = Date.now(); meApi({ px: me.pinned[0], py: me.pinned[1] }) } }
+setInterval(() => {
+  const me = chars.get(ME); if (!padDir || !me || !myself) return;
+  const a = area(), [y0, y1] = FLOOR(), [px, py] = me.pinned || [(me.x - 50) / (a.r - 100), (me.y - y0) / (y1 - y0)];
+  me.pinned = [clamp01(px + padDir[0] * 4 / (a.r - 100)), clamp01(py + padDir[1] * 4 / (y1 - y0))]; me.wait = 0; me.mt = Date.now() * 10; // 서버 값이 와도 덮지 않게
+  padSend();
+}, 50);
+for (const b of document.querySelectorAll('.pad button')) {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); padDir = b.dataset.d.split(',').map(Number); b.classList.add('on'); b.setPointerCapture?.(e.pointerId) });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { if (!padDir) return; padDir = null; b.classList.remove('on'); padSend(true) });
 }
 $('#msgForm').onsubmit = async e => {
   e.preventDefault(); const me = chars.get(ME); if (!myself) return;

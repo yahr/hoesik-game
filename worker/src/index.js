@@ -130,7 +130,7 @@ async function playersOf(env) {
   const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et, cup, gid, gv, gt FROM players ORDER BY at').all()).results;
   return rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null }));
 }
-const stateOf = async env => ({ players: await playersOf(env), game: pubGame(await liveGame(env)) });
+const stateOf = async env => ({ players: await playersOf(env), game: pubGame(await liveGame(env)), host: await hostOf(env) });
 
 // ---- 실시간 전달: 바뀐 상태를 열려 있는 회식장 화면 모두에 바로 보낸다(Durable Object + WebSocket, 쉬는 동안 잠듦) ----
 // 요청 수: 화면 연결 1번 = 1건, 서버가 보내는 메시지는 세지 않는다. 바꾸는 요청마다 보내기 1건(DO)
@@ -156,10 +156,12 @@ async function push(env, kind) {
   catch (e) { console.warn('실시간 전달 실패', String(e).slice(0, 200)) } // 못 보내도 화면은 폴링으로 따라온다
 }
 // 성공하면 화면에 바로 알릴 요청: state = 참가자 · 게임이 바뀜, event = 회사 · 그림 설정이 바뀜
-const PUSH = { '/api/nunchi': 'state', '/api/race': 'state', '/api/vote': 'state', '/api/me': 'state', '/api/bomb': 'state', '/api/game': 'state', '/api/kick': 'state', '/api/reset': 'state', '/api/avatar': 'state', '/api/drink': 'state', '/api/setup': 'event' };
+const PUSH = { '/api/host': 'state', '/api/nunchi': 'state', '/api/race': 'state', '/api/vote': 'state', '/api/me': 'state', '/api/bomb': 'state', '/api/game': 'state', '/api/kick': 'state', '/api/reset': 'state', '/api/avatar': 'state', '/api/drink': 'state', '/api/setup': 'event' };
 const pushKind = (p, method) => method === 'POST' && (PUSH[p] || (/^\/api\/blob\/(logo|uniform|bg)$/.test(p) ? 'event' : ''));
 
-const okIds = async (env, not = '') => (await env.DB.prepare("SELECT id FROM players WHERE status = 'ok' AND id != ?").bind(not).all()).results.map(r => r.id);
+// 마스터(사회자) 캐릭터(kv 'host')는 게임 참가자에서 뺀다
+const okIds = async (env, not = '') => (await env.DB.prepare("SELECT id FROM players WHERE status = 'ok' AND id != ? AND id != COALESCE((SELECT v FROM kv WHERE k = 'host'), '')").bind(not).all()).results.map(r => r.id);
+const hostOf = async env => (await env.DB.prepare("SELECT v FROM kv WHERE k = 'host'").first())?.v || '';
 
 async function route(req, env, url, ip) {
   const p = url.pathname, POST = req.method === 'POST';
@@ -229,6 +231,11 @@ async function route(req, env, url, ip) {
     }
     const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: crypto.getRandomValues(new Uint32Array(1))[0], /* 판 번호: 시작 시각을 쓰면 경과 시간이 드러난다 */ state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t + START_GRACE_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (START_GRACE_MS[1] - START_GRACE_MS[0] + 1), passes: 0 };
     await putGame(env, g); return json({ ok: true, game: pubGame(g) });
+  }
+  if (p === '/api/host') { // 마스터: 참가자 한 명을 마스터(사회자) 캐릭터로 정하기(빈 id = 없음)
+    const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
+    await env.DB.prepare("INSERT INTO kv (k, v) VALUES ('host', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(b.id || '').slice(0, 20)).run();
+    return json({ ok: true });
   }
   if (p === '/api/reset' || p === '/api/kick') {
     const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
