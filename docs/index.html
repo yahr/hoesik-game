@@ -83,7 +83,7 @@
 <div id="mePanel" class="hide">
   <p>바닥을 누르면 내 캐릭터가 그 자리로 가요 · 얼굴을 누르면 그 표정을 지어요</p>
   <div id="faceRow"></div>
-  <form id="msgForm"><input id="msgIn" maxlength="30" placeholder="한마디 남기기 (예: 오늘 제가 쏩니다!)" autocomplete="off"><button>남기기</button></form>
+  <form id="msgForm"><input id="msgIn" maxlength="30" placeholder="한마디 남기기" autocomplete="off"><button>남기기</button></form>
 </div>
 
 <!-- 마스터 비밀번호 -->
@@ -245,6 +245,7 @@ async function poll() {
     if (!c) { c = { id: p.id, x: rnd(80, area().r - 40), y: rnd(...FLOOR()), tx: 0, ty: 0, wait: rnd(0, 2), drop: 260, frames: null, v: 0, mt: 0, et: p.et || 0 /* 들어오기 전에 누른 표정은 다시 띄우지 않는다 */ }; c.tx = c.x; c.ty = c.y; chars.set(p.id, c); if (p.mt) ({ x: c.x, y: c.y } = floorXY(p.px, p.py)) }
     c.nick = p.nick; c.status = p.status; c.drink = p.drink || 'beer';
     if (c.id !== ME || !c.msgLocal) c.msg = p.msg || '';
+    if (c.id === ME && !c.msgShown) { c.msgShown = true; $('#msgIn').value = p.msg || '' } // 다시 열어도 내 한마디가 칸에 보이게
     if (p.et && p.et > (c.et || 0)) { c.et = p.et; if (p.emote) { c.emote = p.emote; c.emoteT = 4; c.forced = true } } // 참가자가 누른 표정
     if (p.mt && p.mt > c.mt) { c.mt = p.mt; c.pinned = [p.px, p.py]; c.wait = 0 } // 참가자가 옮긴 자리: 그리로 걸어가 머문다
     if (p.status === 'ok' && p.v !== c.v) {
