@@ -46,6 +46,17 @@ function gemini(env, parts, aspectRatio) {
     body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio } } }),
   });
 }
+// 응답 앞부분(8KB)만 읽어 그림이 들었는지 본다. 3MB 를 다 풀면 무료 요금제 CPU 를 넘길 수 있어서
+async function imageBody(r) {
+  const [peek, body] = r.body.tee(), rd = peek.getReader(), dec = new TextDecoder();
+  let head = '';
+  while (head.length < 8192) { const { done, value } = await rd.read(); if (done) break; head += dec.decode(value, { stream: true }) }
+  rd.cancel().catch(() => {});
+  if (head.includes('"inlineData"')) return body;
+  body.cancel().catch(() => {});
+  console.warn('그림 없는 응답', head.slice(0, 300));
+  return null;
+}
 const photoOf = v => /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(v || ''));
 
 // ---- 회식 설정 ----
@@ -109,8 +120,9 @@ async function route(req, env, url, ip) {
     if (!env.GEMINI_API_KEY) return json({ error: 'AI 키가 아직 없어요' }, 503);
     if (await limited(env, 'venue', 10, 3_600_000) || await limited(env, 'gen', MAX_GENS_DAY, 86_400_000)) return json({ error: '배경 만들기 횟수를 다 썼어요. 잠시 뒤에 해 주세요' }, 429);
     const r = await gemini(env, [{ text: VENUE_PROMPT }, { inlineData: { mimeType: ph[1], data: ph[2] } }], '16:9');
-    if (!r.ok) return json({ error: '배경을 못 만들었어요. 다시 해 주세요' }, 502);
-    return new Response(r.body, { headers: { 'Content-Type': 'application/json' } });
+    const body = r.ok && await imageBody(r);
+    if (!body) return json({ error: '배경을 못 만들었어요. 다시 해 주세요' }, 502);
+    return new Response(body, { headers: { 'Content-Type': 'application/json' } });
   }
   if (p === '/api/reset' || p === '/api/kick') {
     const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
@@ -148,14 +160,15 @@ async function route(req, env, url, ip) {
     parts[0].text = PROMPT(!!uni);
     const r = await gemini(env, parts, '1:1');
     const back = pl.sizes ? 'ok' : 'fail';
-    if (!r.ok) {
-      console.warn('캐릭터 실패', r.status, (await r.text()).slice(0, 200));
-      await env.DB.prepare('UPDATE players SET status = ? WHERE id = ?').bind(back, pl.id).run();
+    if (!r.ok) console.warn('캐릭터 실패', r.status, (await r.text()).slice(0, 200));
+    const body = r.ok && await imageBody(r);
+    if (!body) { // AI 가 그림을 안 줬으면 기회를 돌려준다(비용 상한 'gen' 은 그대로 센다)
+      await env.DB.prepare('UPDATE players SET status = ?, tries = tries - 1 WHERE id = ?').bind(back, pl.id).run();
       return json({ id: pl.id, token: pl.token, error: '캐릭터를 못 그렸어요. 다시 해 봐요' }, 502);
     }
     // 그린 직후 한 번만 atlas 를 올릴 수 있다. 올리기 전까지 회식장에는 안 보인다
     await env.DB.prepare('UPDATE players SET status = ?, upload = 1 WHERE id = ?').bind(back, pl.id).run();
-    return new Response(r.body, { headers: { 'Content-Type': 'application/json', ...who } });
+    return new Response(body, { headers: { 'Content-Type': 'application/json', ...who } });
   }
   if (p === '/api/avatar') { // 본문 = atlas PNG, X-Meta = {"sizes":[[w,h]×25],"cell":[w,h]}
     const id = url.searchParams.get('id') || '', pl = await env.DB.prepare('SELECT token, upload FROM players WHERE id = ?').bind(id).first();
