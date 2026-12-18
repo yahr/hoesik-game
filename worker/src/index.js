@@ -257,8 +257,8 @@ async function route(req, env, url, ip) {
     const have = (await env.DB.prepare(`SELECT src, out FROM tr WHERE lang = ? AND src IN (${q})`).bind(b.lang, ...texts).all()).results;
     const tr = Object.fromEntries(have.map(r => [r.src, r.out])), miss = texts.filter(t => !(t in tr));
     if (!miss.length || !env.ANTHROPIC_API_KEY) return json({ ok: true, tr });
-    // ponytail: 비용 상한 — IP당 분당 20번, 표 전체 5000줄. 넘으면 번역 없이 한국어 그대로
-    if (await limited(env, 'tr:' + ip, 20, 60_000) || (await env.DB.prepare('SELECT COUNT(*) n FROM tr').first()).n > 5000) return json({ ok: true, tr });
+    // ponytail: 비용 상한 — IP당 분당 60번(회식장 와이파이는 여러 폰이 IP 하나), 표 전체 5000줄. 넘으면 번역 없이 한국어 그대로
+    if (await limited(env, 'tr:' + ip, 60, 60_000) || (await env.DB.prepare('SELECT COUNT(*) n FROM tr').first()).n > 5000) return json({ ok: true, tr });
     try {
       const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
       const r = await client.beta.messages.create({

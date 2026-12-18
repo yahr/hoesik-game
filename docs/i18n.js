@@ -9,12 +9,13 @@
   const cache = JSON.parse(localStorage.getItem('hoesik-tr-' + lang) || '{}'), want = new Set(), orig = new WeakMap(), done = new WeakMap();
   const norm = s => { const n = []; return [s.replace(/\d+/g, d => `{${n.push(d) - 1}}`), n] };
   const fill = (t, n) => t.replace(/\{(\d+)\}/g, (m, i) => n[i] ?? m);
-  const tr = s => { if (lang === 'ko' || !HANGUL.test(s)) return s; const t = s.trim(), [k, n] = norm(t); if (k in cache) return s.replace(t, fill(cache[k], n)); want.add(k); later(); return s };
+  const tr = s => { if (lang === 'ko' || !HANGUL.test(s)) return s; const t = s.trim(), [k, n] = norm(t); if (k in cache) return s.replace(t, fill(cache[k], n)); if (!(Date.now() - (tried.get(k) || 0) < 15000)) { want.add(k); later() } return s };
   window.T = tr; // 다른 스크립트가 쓸 수 있게
-  let timer;
-  const later = () => { clearTimeout(timer); timer = setTimeout(ask, 250) };
+  // 캔버스는 매 화면 T()를 부르므로 미루기(debounce)가 아니라 0.25초마다 한 번 보낸다. 실패한 문구는 15초 뒤에 다시
+  let timer = 0; const tried = new Map();
+  const later = () => { timer ||= setTimeout(() => { timer = 0; ask() }, 250) };
   async function ask() {
-    const texts = [...want].filter(k => !(k in cache)).slice(0, 40); want.clear(); if (!texts.length) return;
+    const texts = [...want].filter(k => !(k in cache)).slice(0, 40); texts.forEach(k => { want.delete(k); tried.set(k, Date.now()) }); if (want.size) later(); if (!texts.length) return;
     try {
       const r = await fetch(API + '/api/tr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, texts }) }).then(r => r.json());
       Object.assign(cache, r.tr || {}); localStorage.setItem('hoesik-tr-' + lang, JSON.stringify(cache)); walk(document.body);

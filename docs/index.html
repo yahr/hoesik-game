@@ -951,17 +951,19 @@ function drawGameFloor() {
     const fx = a.r - 80;
     for (let y = y0 - 12, i = 0; y < y1 + 24; y += 12, i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#fff' : '#111'; g.fillRect(fx + j * 12, y, 12, 12) }
     g.fillStyle = '#ffffff66'; g.fillRect(66, y0 - 12, 4, y1 - y0 + 36);
-    g.font = `24px 'Do Hyeon'`; g.fillStyle = '#ffcf4a'; g.fillText('🏁 골', fx + 12, y0 - 28); g.fillText('출발', 68, y0 - 28);
+    g.font = `24px 'Do Hyeon'`; g.fillStyle = '#ffcf4a'; g.fillText(tx('🏁 골'), fx + 12, y0 - 28); g.fillText(tx('출발'), 68, y0 - 28);
   }
   if (G.type === 'vote') {
     const cnt = v => G.players.filter(id => gv(chars.get(id)) === v).length;
     for (const [v, x] of [[1, a.r * .22], [2, a.r * .78]]) {
-      const t = `${G.q[v - 1]} · ${cnt(v)}명`; g.font = `28px 'Do Hyeon'`; const w = g.measureText(t).width + 30;
+      const t = tx(`${G.q[v - 1]} · ${cnt(v)}명`); g.font = `28px 'Do Hyeon'`; // 번역해서 길어지면 바닥 반쪽 안에 들게 글자를 줄인다
+      const m = g.measureText(t).width; if (m > a.r * .4) g.font = `${Math.max(12, Math.floor(28 * a.r * .4 / m))}px 'Do Hyeon'`; const w = g.measureText(t).width + 30;
       g.fillStyle = v === 1 ? '#1d4f9acc' : '#a3261bcc'; rr(x - w / 2, y0 - 46, w, 40, 12); g.fill(); g.fillStyle = '#fff'; g.fillText(t, x, y0 - 25);
     }
     g.font = `30px 'Do Hyeon'`; g.fillStyle = '#ffcf4a'; g.fillText('VS', a.r * .5, y0 - 25);
   }
 }
+const tx = s => window.T ? window.T(s) : s; // 캔버스 글자도 참가자 폰 언어로(i18n.js, 큰 화면은 한국어 그대로)
 function gameBarText() {
   const rest = G.players.filter(id => chars.has(id)).length;
   if (G.type === 'nunchi') { const last = G.said?.at(-1), left = G.players.filter(id => !G.said.some(s => s.ids.includes(id))).length; return `🙊 눈치 게임 · ${last ? `<b>${last.n}번</b>까지` : '1부터 외쳐요'} · 남은 ${left}명` }
