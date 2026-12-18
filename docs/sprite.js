@@ -137,12 +137,22 @@ function takeMarker(f) {
   for (let y = Math.max(0, y0 - 1); y <= Math.min(f.h - 1, y1 + 1); y++) for (let x = Math.max(0, x0 - 1); x <= Math.min(f.w - 1, x1 + 1); x++) {
     const i = (y * f.w + x) * 4; if (d[i + 3] && d[i + 1] > d[i] + 30 && d[i + 1] > d[i + 2] + 30) d[i + 3] = 0; // 가장자리 섞인 초록까지
   }
+  // AI 가 표시에 그린 검은 테두리: 지운 자리 바로 옆의 어두운 픽셀을 두 겹까지 지운다
+  for (let pass = 0; pass < 2; pass++) {
+    const kill = [];
+    for (let y = Math.max(0, y0 - 3); y <= Math.min(f.h - 1, y1 + 3); y++) for (let x = Math.max(0, x0 - 3); x <= Math.min(f.w - 1, x1 + 3); x++) {
+      const i = (y * f.w + x) * 4; if (!d[i + 3] || d[i] + d[i + 1] + d[i + 2] > 210) continue;
+      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const X = x + a, Y = y + b; return X >= x0 && X <= x1 && Y >= y0 && Y <= y1 && !d[(Y * f.w + X) * 4 + 3] });
+      if (nb) kill.push(i);
+    }
+    for (const i of kill) d[i + 3] = 0;
+  }
   return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 /** 건배 프레임 + 잔 그림 → 잔을 든 프레임. 잔을 먼저 그리고 캐릭터를 위에 얹어 손가락이 잔 앞에 오게 한다 */
 function withDrink(f, M, drinks, i) {
   const [dw, dh] = DRINK_SIZES[i], sx = i * DRINK_CELL[0], sy = DRINK_CELL[1] - dh;
-  const k = Math.min(Math.max(M ? M.h * 1.15 : 0, f.h * 0.24), f.h * 0.4) / 43; // 맥주잔 키를 표시 키에 맞춘다
+  const k = Math.min(Math.max(M ? M.h * 1.25 : 0, f.h * 0.26), f.h * 0.42) / 43; // 맥주잔 키를 표시 키에 맞춘다
   const w = Math.max(1, Math.round(dw * k)), h = Math.max(1, Math.round(dh * k));
   const x = Math.round((M ? M.x + M.w / 2 : f.w * 0.2) - w / 2), y = Math.round((M ? M.y + M.h : f.h * 0.45) - h); // 표시 바닥 = 잔 바닥
   const X0 = Math.min(0, x), Y0 = Math.min(0, y), c = document.createElement('canvas');
