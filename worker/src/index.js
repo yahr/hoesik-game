@@ -8,6 +8,7 @@ const MAX_PLAYERS = 80;
 const MAX_GENS_DAY = 300;   // ponytail: 하루 전체 상한. 장당 약 100원 → 최대 약 3만 원
 const BUSY_MS = 120_000;    // 그리는 중 상태가 이보다 오래되면 실패로 본다(폰을 닫은 경우)
 const DRINKS = ['beer', 'soju', 'somaek', 'cola', 'cider', 'water'];
+const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goofy', 'tipsy', 'shock', 'pout'];
 const BLOBS = ['logo', 'uniform', 'bg'];
 
 const json = (d, status = 200, headers = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
@@ -84,7 +85,7 @@ async function route(req, env, url, ip) {
     return o && o.size ? new Response(o.body, { headers: { 'Content-Type': o.httpMetadata?.contentType || 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
   }
   if (p === '/api/players') {
-    const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt FROM players ORDER BY at').all()).results;
+    const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et FROM players ORDER BY at').all()).results;
     return json(rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null })), 200, { 'Cache-Control': 'no-store' });
   }
   if ((m = /^\/api\/atlas\/([\w-]{1,20})$/.exec(p))) {
@@ -190,6 +191,7 @@ async function route(req, env, url, ip) {
     if (await limited(env, 'me:' + id, 40, 60_000)) return json({ error: '조금 천천히 해 주세요' }, 429);
     const unit = v => typeof v === 'number' && v >= 0 && v <= 1;
     if (unit(b.px) && unit(b.py)) await env.DB.prepare('UPDATE players SET px = ?, py = ?, mt = ? WHERE id = ?').bind(b.px, b.py, now(), id).run();
+    if (FACES.includes(b.emote)) await env.DB.prepare('UPDATE players SET emote = ?, et = ? WHERE id = ?').bind(b.emote, now(), id).run();
     if (typeof b.msg === 'string') await env.DB.prepare('UPDATE players SET msg = ? WHERE id = ?').bind(cleanMsg(b.msg), id).run();
     return json({ ok: true });
   }
