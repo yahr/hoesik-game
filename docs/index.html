@@ -242,7 +242,7 @@ async function poll() {
     if (p.status === 'fail') continue; // 그리다 실패했거나 아직 못 올린 사람은 회식장에 세우지 않는다
     seen.add(p.id);
     let c = chars.get(p.id);
-    if (!c) { c = { id: p.id, x: rnd(80, area().r - 40), y: rnd(...FLOOR()), tx: 0, ty: 0, wait: rnd(0, 2), drop: 260, frames: null, v: 0, mt: 0, et: p.et || 0 }; // 들어오기 전에 누른 표정은 다시 띄우지 않는다 c.tx = c.x; c.ty = c.y; chars.set(p.id, c); if (p.mt) ({ x: c.x, y: c.y } = floorXY(p.px, p.py)) }
+    if (!c) { c = { id: p.id, x: rnd(80, area().r - 40), y: rnd(...FLOOR()), tx: 0, ty: 0, wait: rnd(0, 2), drop: 260, frames: null, v: 0, mt: 0, et: p.et || 0 /* 들어오기 전에 누른 표정은 다시 띄우지 않는다 */ }; c.tx = c.x; c.ty = c.y; chars.set(p.id, c); if (p.mt) ({ x: c.x, y: c.y } = floorXY(p.px, p.py)) }
     c.nick = p.nick; c.status = p.status; c.drink = p.drink || 'beer';
     if (c.id !== ME || !c.msgLocal) c.msg = p.msg || '';
     if (p.et && p.et > (c.et || 0)) { c.et = p.et; if (p.emote) { c.emote = p.emote; c.emoteT = 4; c.forced = true } } // 참가자가 누른 표정
