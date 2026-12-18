@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>회식장 · 마스터</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gowun+Dodum&display=swap">
+<style>
+  :root { --bg: #1d1430; --card: #2b2045; --line: #4a3a6e; --amber: #ffb547; --ink: #fff7e8; --sub: #c9b9e6 }
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 16px/1.5 'Gowun Dodum', system-ui, sans-serif; word-break: keep-all }
+  canvas#stage { position: fixed; inset: 0; width: 100%; height: 100% }
+  .hide { display: none !important }
+  /* QR 패널 */
+  #qr { position: fixed; right: 20px; top: 50%; transform: translateY(-50%); width: 280px; background: #fffaf0; color: #2b1a00; border-radius: 20px; padding: 18px 18px 16px;
+    text-align: center; box-shadow: 0 8px 0 #b86f12, 0 20px 40px #0008; border: 4px solid var(--amber) }
+  #qr h2 { font: 28px/1.1 'Do Hyeon' }
+  #qr p { font-size: 14px; color: #6b5330 }
+  #qr img { width: 220px; height: 220px; image-rendering: pixelated; margin: 10px auto 6px; display: block }
+  #qr .url { font-size: 11px; color: #9b8460; word-break: break-all }
+  #qr .count { margin-top: 10px; font: 22px 'Do Hyeon'; background: var(--amber); border-radius: 12px; padding: 6px }
+  /* 아래 도구 */
+  #tools { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap }
+  #tools button, .modal button { font: 18px 'Do Hyeon'; border: 0; border-radius: 12px; padding: 10px 16px; cursor: pointer; color: #2b1a00; background: linear-gradient(#ffc969, var(--amber)); box-shadow: 0 4px 0 #b86f12 }
+  #tools button.sub, .modal button.sub { background: #2b2045ee; color: var(--sub); box-shadow: 0 4px 0 #120c20; border: 2px solid var(--line) }
+  #tools button:active, .modal button:active { transform: translateY(2px); box-shadow: none }
+  /* 비밀번호 · 설정 */
+  .modal { position: fixed; inset: 0; background: #0d0818e6; display: flex; padding: 16px; z-index: 10; overflow-y: auto }
+  .modal > .box { margin: auto }
+  .box { width: min(420px, 100%); background: var(--card); border: 2px solid var(--line); border-radius: 20px; padding: 22px; box-shadow: 0 8px 0 #120c20 }
+  .box h2 { font: 28px 'Do Hyeon'; margin-bottom: 4px }
+  .box .lead { color: var(--sub); margin-bottom: 16px }
+  .dots { display: flex; gap: 12px; justify-content: center; margin: 8px 0 18px }
+  .dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--amber) }
+  .dots i.on { background: var(--amber) }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+  .pad button { font-size: 26px; padding: 14px 0 }
+  .err { color: #ff8b8b; text-align: center; min-height: 1.5em; margin-top: 10px }
+  .shake { animation: shake .3s }
+  @keyframes shake { 25% { transform: translateX(-8px) } 75% { transform: translateX(8px) } }
+  label.t { display: block; font: 17px 'Do Hyeon'; margin: 12px 0 6px }
+  .box input[type=text] { width: 100%; font: inherit; font-size: 17px; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: #191127; color: var(--ink); outline: none }
+  .box input[type=text]:focus { border-color: var(--amber) }
+  .logoPick { display: flex; align-items: center; gap: 12px }
+  .logoPick .prev { width: 120px; height: 60px; border-radius: 10px; background: #fff center/contain no-repeat; border: 2px dashed var(--line); display: grid; place-items: center; color: #999; font-size: 12px }
+  .row { display: flex; gap: 8px; margin-top: 18px }
+  .row button { flex: 1 }
+  .danger { margin-top: 14px; width: 100%; background: transparent !important; color: #ff8b8b !important; box-shadow: none !important; border: 2px solid #6e3a4a !important; font-size: 15px !important }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<aside id="qr">
+  <h2>QR 찍고 입장!</h2>
+  <p>셀카 한 장이면 내 캐릭터가 회식장에 들어와요</p>
+  <img id="qrImg" alt="참가 QR 코드">
+  <div class="url" id="qrUrl"></div>
+  <div class="count">입장 <span id="count">0</span>명</div>
+</aside>
+
+<div id="tools">
+  <button id="cheersBtn">🍻 다 같이 건배</button>
+  <button class="sub" id="qrBtn">QR 숨기기</button>
+  <button class="sub" id="setupBtn">⚙ 회식 설정</button>
+</div>
+
+<!-- 마스터 비밀번호 -->
+<div class="modal" id="pinModal">
+  <div class="box">
+    <h2>마스터 입장</h2>
+    <p class="lead">마스터 비밀번호 4자리를 눌러 주세요</p>
+    <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
+    <div class="pad" id="pad"></div>
+    <p class="err" id="pinErr"></p>
+  </div>
+</div>
+
+<!-- 회식 설정 -->
+<div class="modal hide" id="setupModal">
+  <div class="box">
+    <h2>회식 설정</h2>
+    <p class="lead">회사 로고와 제목이 회식장 뒷벽 현수막에 걸려요</p>
+    <label class="t" for="company">회사 이름</label>
+    <input type="text" id="company" maxlength="30" placeholder="예: 가볍지이지">
+    <label class="t" for="title">회식 제목</label>
+    <input type="text" id="title" maxlength="40" placeholder="예: 2026 송년회">
+    <label class="t">회사 로고 <small style="color:var(--sub)">현수막에 걸려요</small></label>
+    <div class="logoPick">
+      <div class="prev" id="logoPrev">없음</div>
+      <div><button class="sub" data-pick="logo" type="button">로고 고르기</button> <button class="sub" data-clear="logo" type="button">빼기</button></div>
+    </div>
+    <label class="t">유니폼 사진 <small style="color:var(--sub)">모든 캐릭터가 이 옷을 입어요</small></label>
+    <div class="logoPick">
+      <div class="prev" id="uniformPrev">없음</div>
+      <div><button class="sub" data-pick="uniform" type="button">유니폼 고르기</button> <button class="sub" data-clear="uniform" type="button">빼기</button></div>
+    </div>
+    <label class="t">회식 장소 사진 <small style="color:var(--sub)">찍어 올리면 도트 배경으로 바꿔요(AI 1번)</small></label>
+    <div class="logoPick">
+      <div class="prev" id="bgPrev" style="width:160px;height:90px">기본 배경</div>
+      <div><button class="sub" data-pick="venue" type="button">장소 사진 고르기</button> <button class="sub" data-clear="bg" type="button">기본으로</button></div>
+    </div>
+    <p id="bgMsg" style="color:var(--amber);font-size:14px;min-height:1.4em;margin-top:6px"></p>
+    <input type="file" id="pickFile" accept="image/*" class="hide">
+    <div class="row"><button class="sub" id="setupClose">닫기</button><button id="setupSave">저장하기</button></div>
+    <button class="danger" id="resetBtn">참가자 모두 내보내기</button>
+    <p class="err" id="setupErr"></p>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="qrcode.js"></script>
+<script type="module">
+import { FACES, atlasFrames, dirFrame } from './sprite.js';
+const API = window.API || '';
+const $ = s => document.querySelector(s);
+const post = (u, b) => fetch(API + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(async r => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) }));
+let pin = sessionStorage.getItem('hoesik-pin') || '';
+
+/* ---------- 마스터 비밀번호 ---------- */
+let typed = '';
+const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '지움', '0', '확인'];
+for (const k of keys) { const b = document.createElement('button'); b.textContent = k; if (k.length > 1) b.className = 'sub'; b.onclick = () => press(k); $('#pad').append(b) }
+document.addEventListener('keydown', e => { if (!$('#pinModal').classList.contains('hide')) { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('지움'); else if (e.key === 'Enter') press('확인') } });
+function dots() { [...$('#dots').children].forEach((d, i) => d.classList.toggle('on', i < typed.length)) }
+async function press(k) {
+  if (k === '지움') typed = typed.slice(0, -1); else if (k !== '확인' && typed.length < 4) typed += k;
+  dots();
+  if (typed.length === 4 || k === '확인') {
+    const r = await post('/api/login', { pin: typed });
+    if (r.ok) { pin = typed; sessionStorage.setItem('hoesik-pin', pin); $('#pinModal').classList.add('hide'); if (!ev.v) openSetup() }
+    else { $('#pinErr').textContent = r.error || '서버에 연결하지 못했어요'; $('#pinModal .box').classList.remove('shake'); void $('#pinModal .box').offsetWidth; $('#pinModal .box').classList.add('shake') }
+    typed = ''; dots();
+  }
+}
+if (pin) post('/api/login', { pin }).then(r => r.ok ? $('#pinModal').classList.add('hide') : sessionStorage.removeItem('hoesik-pin'));
+
+/* ---------- 회식 설정(업체 · 로고) ---------- */
+let ev = { company: '', title: '', v: -1 }, logoImg = null, bgImg = null, picked = {}, pickKind = '';
+async function loadEvent() {
+  const e = await fetch(API + '/api/event').then(r => r.json()).catch(() => null);
+  if (!e || e.v === ev.v) return;
+  ev = e; logoImg = null; bgImg = null;
+  if (e.bg) { const i = new Image(); i.src = e.bg; i.decode().then(() => bgImg = i).catch(() => {}) }
+  if (e.logo) { const i = new Image(); i.src = e.logo; i.decode().then(() => logoImg = i).catch(() => {}) }
+  document.title = (e.title || '회식장') + ' · 마스터';
+}
+function openSetup() {
+  $('#company').value = ev.company || ''; $('#title').value = ev.title || ''; picked = {};
+  for (const k of ['logo', 'uniform', 'bg']) prev(k, ev[k] || '');
+  $('#bgMsg').textContent = '';
+  $('#setupErr').textContent = ''; $('#setupModal').classList.remove('hide');
+}
+$('#setupBtn').onclick = openSetup;
+$('#setupClose').onclick = () => $('#setupModal').classList.add('hide');
+function prev(k, src) { const el = $('#' + k + 'Prev'); el.style.backgroundImage = src ? `url(${src})` : ''; el.textContent = src ? '' : k === 'bg' ? '기본 배경' : '없음' }
+document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => { pickKind = b.dataset.pick; $('#pickFile').value = ''; $('#pickFile').click() });
+document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => { picked[b.dataset.clear] = ''; prev(b.dataset.clear, '') });
+// 로고는 투명 배경을 살린 PNG(최대 640px), 유니폼은 JPEG(최대 768px)로 줄여 올린다
+$('#pickFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image(); img.src = URL.createObjectURL(f);
+  try { await img.decode() } catch { $('#setupErr').textContent = '그림을 읽지 못했어요'; return }
+  // 로고는 크게(1600px) 보관해 현수막에서 깨지지 않게
+  const max = pickKind === 'logo' ? 1600 : pickKind === 'venue' ? 1024 : 768, W = img.naturalWidth || 640, H = img.naturalHeight || 320, k = Math.min(1, max / Math.max(W, H)), c = document.createElement('canvas');
+  c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const cg = c.getContext('2d'); if (pickKind !== 'logo') { cg.fillStyle = '#fff'; cg.fillRect(0, 0, c.width, c.height) }
+  cg.drawImage(img, 0, 0, c.width, c.height);
+  if (pickKind === 'venue') { // 장소 사진은 바로 AI 로 보내 도트 배경을 만든다(약 30초)
+    $('#bgMsg').textContent = '도트 배경을 만드는 중이에요… 30초쯤 걸려요';
+    const r = await post('/api/venue', { pin, photo: c.toDataURL('image/jpeg', .85) });
+    const part = r.candidates?.[0]?.content?.parts?.find(x => x.inlineData)?.inlineData;
+    const up = part && await putBlob('bg', await (await fetch(`data:${part.mimeType};base64,${part.data}`)).blob());
+    $('#bgMsg').textContent = up?.ok ? '배경을 바꿨어요!' : r.error || up?.error || '배경을 못 만들었어요. 다시 해 주세요';
+    if (up?.ok) { await loadEvent(); prev('bg', ev.bg); delete picked.bg }
+    return;
+  }
+  picked[pickKind] = await new Promise(res => pickKind === 'logo' ? c.toBlob(res, 'image/png') : c.toBlob(res, 'image/jpeg', .88));
+  prev(pickKind, URL.createObjectURL(picked[pickKind]));
+};
+// 그림은 바이트 그대로 올린다(빈 본문 = 빼기)
+const putBlob = (k, blob) => fetch(`${API}/api/blob/${k}`, { method: 'POST', headers: { 'X-Pin': pin }, body: blob || new Blob([]) }).then(async r => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) }));
+$('#setupSave').onclick = async () => {
+  for (const [k, blob] of Object.entries(picked)) {
+    const r = await putBlob(k, blob);
+    if (!r.ok) { $('#setupErr').textContent = r.error || '그림을 올리지 못했어요'; return }
+  }
+  const r = await post('/api/setup', { pin, company: $('#company').value, title: $('#title').value });
+  if (!r.ok) { $('#setupErr').textContent = r.error || '저장하지 못했어요'; return }
+  picked = {}; await loadEvent(); $('#setupModal').classList.add('hide');
+};
+$('#resetBtn').onclick = async () => {
+  if (!confirm('입장한 참가자와 캐릭터를 모두 지울까요? 되돌릴 수 없어요.')) return;
+  const r = await post('/api/reset', { pin });
+  if (!r.ok) { $('#setupErr').textContent = r.error || '지우지 못했어요'; return }
+  chars.clear(); $('#setupModal').classList.add('hide');
+};
+
+/* ---------- QR ---------- */
+Promise.resolve(new URL('join.html', location.href).href).then(u => { const q = qrcode(0, 'M'); q.addData(u); q.make(); $('#qrImg').src = q.createDataURL(8, 2); $('#qrUrl').textContent = u });
+$('#qrBtn').onclick = () => { const h = $('#qr').classList.toggle('hide'); $('#qrBtn').textContent = h ? 'QR 보이기' : 'QR 숨기기' };
+
+/* ---------- 참가자 ---------- */
+const chars = new Map();
+const rnd = (a, b) => a + Math.random() * (b - a);
+let announce = null;
+async function poll() {
+  const list = await fetch(API + '/api/players').then(r => r.json()).catch(() => null);
+  if (!list) return;
+  const seen = new Set();
+  for (const p of list) {
+    if (p.status === 'fail') continue; // 그리다 실패했거나 아직 못 올린 사람은 회식장에 세우지 않는다
+    seen.add(p.id);
+    let c = chars.get(p.id);
+    if (!c) { c = { id: p.id, x: rnd(80, area().r - 40), y: rnd(330, 500), tx: 0, ty: 0, wait: rnd(0, 2), drop: 260, frames: null, v: 0 }; c.tx = c.x; c.ty = c.y; chars.set(p.id, c) }
+    c.nick = p.nick; c.status = p.status; c.drink = p.drink || 'beer';
+    if (p.status === 'ok' && p.v !== c.v) {
+      c.v = p.v;
+      const img = new Image(); img.src = `${API}/api/atlas/${p.id}?v=${p.v}`;
+      img.decode().then(() => { const first = !c.frames; c.frames = atlasFrames(img, p.sizes, p.cell); if (first) { c.drop = 260; announce = { text: `${p.nick}님 입장!`, t: 0 }; c.emote = 'beam'; c.emoteT = 3 } }).catch(() => {});
+    }
+  }
+  for (const id of chars.keys()) if (!seen.has(id)) chars.delete(id);
+  $('#count').textContent = [...chars.values()].filter(c => c.frames).length;
+}
+
+/* ---------- 회식장 그리기 ---------- */
+const cv = $('#stage'), g = cv.getContext('2d');
+let S = 1, LW = 960, LH = 540, T = 0, cheersT = 0;
+function fit() {
+  const dpr = devicePixelRatio || 1; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  S = Math.min(innerHeight / 540, innerWidth / 760); LW = innerWidth / S; LH = innerHeight / S;
+  g.setTransform(S * dpr, 0, 0, S * dpr, 0, 0);
+}
+addEventListener('resize', fit); fit();
+const WALL = 250;
+function area() { const q = $('#qr').classList.contains('hide') ? 0 : ($('#qr').offsetWidth + 30) / S; return { r: LW - q, cx: (LW - q) / 2 } }
+
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r) }
+function drawRoom(cx) {
+  if (bgImg) { // 회식 장소 도트 배경: 화면을 꽉 채운다(가운데 기준)
+    const k = Math.max(LW / bgImg.naturalWidth, LH / bgImg.naturalHeight), w = bgImg.naturalWidth * k, h = bgImg.naturalHeight * k;
+    g.imageSmoothingEnabled = false; g.drawImage(bgImg, (LW - w) / 2, (LH - h) / 2, w, h);
+    drawBanner(cx); drawLights(); return;
+  }
+  // 벽: 나무 판자
+  g.fillStyle = '#6b3f2a'; g.fillRect(0, 0, LW, WALL);
+  for (let x = 0; x < LW; x += 32) { g.fillStyle = (x / 32) % 2 ? '#74462f' : '#6b3f2a'; g.fillRect(x, 0, 32, WALL); g.fillStyle = '#5a3322'; g.fillRect(x, 0, 2, WALL) }
+  g.fillStyle = '#4a2a1b'; g.fillRect(0, WALL - 34, LW, 34); g.fillStyle = '#8a5a3a'; g.fillRect(0, WALL - 36, LW, 4);
+  // 바닥: 체크 타일
+  for (let y = WALL, r = 0; y < LH; y += 30, r++) for (let x = -30 + (r % 2) * 30, c = 0; x < LW; x += 60, c++) { g.fillStyle = '#3a2840'; g.fillRect(x, y, 30, 30); g.fillStyle = '#433049'; g.fillRect(x + 30, y, 30, 30) }
+  const fl = g.createLinearGradient(0, WALL, 0, WALL + 80); fl.addColorStop(0, '#0007'); fl.addColorStop(1, '#0000'); g.fillStyle = fl; g.fillRect(0, WALL, LW, 80);
+  // 뒤쪽 긴 상: 술병 · 잔
+  g.fillStyle = '#2c1a12'; g.fillRect(cx - 300, WALL - 18, 600, 14); g.fillStyle = '#a0683f'; g.fillRect(cx - 310, WALL - 26, 620, 10);
+  for (let i = 0; i < 14; i++) {
+    const x = cx - 280 + i * 42;
+    if (i % 3 === 0) { g.fillStyle = '#2f9a55'; g.fillRect(x, WALL - 52, 10, 26); g.fillRect(x + 3, WALL - 60, 4, 8); g.fillStyle = '#fff8'; g.fillRect(x + 2, WALL - 48, 2, 14) }
+    else if (i % 3 === 1) { g.fillStyle = '#ffcf4a'; g.fillRect(x, WALL - 44, 12, 18); g.fillStyle = '#fff'; g.fillRect(x - 1, WALL - 48, 14, 5); g.fillStyle = '#ffffff66'; g.fillRect(x + 13, WALL - 40, 3, 10) }
+    else { g.fillStyle = '#c33'; g.beginPath(); g.ellipse(x + 8, WALL - 30, 12, 5, 0, 0, 7); g.fill() }
+  }
+  drawBanner(cx); drawLights();
+}
+function drawLights() { // 줄 전구
+  for (let x = 0; x < LW; x += 24) {
+    const y = 16 + Math.sin((x / LW) * Math.PI * 3) * 8;
+    g.fillStyle = '#2a1a10'; g.fillRect(x, y - 1, 24, 2);
+    const on = (Math.floor(T * 2) + x / 24) % 3 !== 0, hue = ['#ffd36b', '#ff7aa8', '#7ad7ff', '#9bff8a'][(x / 24) % 4];
+    if (on) { g.fillStyle = hue + '55'; g.beginPath(); g.arc(x + 12, y + 7, 8, 0, 7); g.fill() }
+    g.fillStyle = on ? hue : '#554'; g.beginPath(); g.arc(x + 12, y + 7, 4, 0, 7); g.fill();
+  }
+}
+function drawBanner(cx) {
+  const w = Math.min(560, LW - 80), h = 120, x = cx - w / 2, y = 44, sway = Math.sin(T * 1.3) * 1.5;
+  // 끈
+  g.strokeStyle = '#d9c7a0'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 18, y - 22); g.lineTo(x + 6, y + 4); g.moveTo(x + w + 18, y - 22); g.lineTo(x + w - 6, y + 4); g.stroke();
+  g.fillStyle = '#c9a33a'; for (const nx of [x - 18, x + w + 18]) { g.beginPath(); g.arc(nx, y - 22, 4, 0, 7); g.fill() }
+  g.save(); g.translate(cx, y + h / 2); g.transform(1, 0, sway * 0.004, 1, 0, 0); g.translate(-cx, -(y + h / 2));
+  // 천: 흰 바탕 + 빨강 테
+  g.fillStyle = '#0005'; g.fillRect(x + 4, y + 6, w, h);
+  g.fillStyle = '#fffdf6'; g.fillRect(x, y, w, h);
+  g.fillStyle = '#d6302f'; g.fillRect(x, y, w, 8); g.fillRect(x, y + h - 8, w, 8);
+  g.fillStyle = '#0000000d'; for (let i = 1; i < 6; i++) g.fillRect(x + (w / 6) * i, y + 8, 2, h - 16);
+  for (const ex of [x + 10, x + w - 18]) { g.fillStyle = '#bbb'; g.beginPath(); g.arc(ex + 4, y + 14, 3, 0, 7); g.fill() }
+  // 로고 + 글
+  const title = ev.title || '즐거운 회식 시간', company = logoImg ? '' : ev.company || ''; // 로고에 회사 이름이 있으니 로고가 있으면 이름은 뺀다
+  let lx = x + 24, tw = w - 48;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; // 로고는 픽셀 처리하지 않는다
+  if (logoImg) { const lh = 70, lw = Math.min(170, logoImg.naturalWidth * lh / logoImg.naturalHeight); g.drawImage(logoImg, x + 24, y + h / 2 - lh / 2, lw, lh); lx = x + 24 + lw + 18; tw = w - (lw + 66) }
+  g.textBaseline = 'middle'; g.textAlign = logoImg ? 'left' : 'center';
+  const tx = logoImg ? lx : cx;
+  if (company) { g.fillStyle = '#1d3f8a'; g.font = `22px 'Do Hyeon'`; g.fillText(company, tx, y + 36, tw) }
+  g.fillStyle = '#d6302f'; g.font = `${company ? 40 : 46}px 'Do Hyeon'`; g.fillText(title, tx, y + (company ? 76 : h / 2 + 2), tw);
+  g.restore();
+}
+
+function frameOf(c) {
+  if (cheersT > 0) return c.drink;
+  if (c.solo > 0) return c.soloPose;
+  const dx = c.tx - c.x, dy = c.ty - c.y;
+  if (Math.hypot(dx, dy) > 2 && c.wait <= 0) return dirFrame(dx, dy);
+  return c.face || 's';
+}
+function drawChar(c) {
+  const k = 0.95 + ((c.y - 300) / 220) * 0.45; // 앞(아래)일수록 크게
+  const moving = Math.hypot(c.tx - c.x, c.ty - c.y) > 2 && c.wait <= 0 && cheersT <= 0 && !(c.solo > 0);
+  const bob = moving ? Math.abs(Math.sin(T * 9 + c.x)) * 3 : Math.sin(T * 2 + c.x) * 0.8;
+  const y = c.y - c.drop;
+  g.fillStyle = '#0006'; g.beginPath(); g.ellipse(c.x, c.y, 18 * k, 5 * k, 0, 0, 7); g.fill();
+  let top;
+  if (c.frames) {
+    const f = c.frames[frameOf(c)], sc = 92 * k / c.frames.s.h, H = f.h * sc, W = f.w * sc; // 정면 키 기준으로 같은 배율
+    g.imageSmoothingEnabled = false; g.drawImage(f.img, f.sx, f.sy, f.w, f.h, c.x - W / 2, y - H - bob, W, H);
+    top = y - H - bob;
+  } else { // 그리는 중: 실루엣
+    const H = 80 * k; g.fillStyle = '#ffffff22'; g.beginPath(); g.arc(c.x, y - H + 18 * k, 16 * k, 0, 7); g.fill(); rr(c.x - 14 * k, y - H + 34 * k, 28 * k, H - 34 * k, 8 * k); g.fill();
+    top = y - H; bubbleText(c.x, top - 6, '그리는 중' + '.'.repeat(1 + Math.floor(T * 2) % 3));
+  }
+  // 이름표
+  g.font = `14px 'Do Hyeon'`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const nw = g.measureText(c.nick).width + 14; g.fillStyle = '#1d1430cc'; rr(c.x - nw / 2, c.y + 6, nw, 20, 6); g.fill();
+  g.fillStyle = '#fff7e8'; g.fillText(c.nick, c.x, c.y + 16.5);
+  // 표정 말풍선
+  if (c.frames && c.emoteT > 0 && cheersT <= 0) {
+    const f = c.frames[c.emote], s = 46, bx = c.x + 8, by = top - 10;
+    g.fillStyle = '#fffdf6'; rr(bx - 4, by - s - 4, s + 8, s + 8, 10); g.fill(); g.beginPath(); g.moveTo(bx + 4, by + 3); g.lineTo(bx - 6, by + 12); g.lineTo(bx + 14, by + 3); g.fill();
+    const fw = f.w >= f.h ? s : f.w * s / f.h, fh = f.w >= f.h ? f.h * s / f.w : s;
+    g.drawImage(f.img, f.sx, f.sy, f.w, f.h, bx + (s - fw) / 2, by - s + (s - fh) / 2, fw, fh);
+  }
+}
+function bubbleText(x, y, t) { g.font = `13px 'Do Hyeon'`; const w = g.measureText(t).width + 16; g.fillStyle = '#fffdf6'; rr(x - w / 2, y - 22, w, 20, 8); g.fill(); g.fillStyle = '#2b1a00'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y - 11.5) }
+
+function update(dt) {
+  const a = area();
+  for (const c of chars.values()) {
+    if (c.drop > 0) c.drop = Math.max(0, c.drop - dt * 600);
+    c.emoteT = (c.emoteT || 0) - dt; c.solo = (c.solo || 0) - dt;
+    if (c.wait > 0) { c.wait -= dt; continue }
+    const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy);
+    if (d < 2) { c.face = Math.random() < .25 ? ['se', 'sw', 's'][Math.floor(Math.random() * 3)] : 's'; c.wait = rnd(2, 6); c.tx = rnd(50, a.r - 50); c.ty = rnd(320, Math.min(LH - 40, 510)); if (Math.abs(c.tx - c.x) > 220) c.tx = c.x + Math.sign(c.tx - c.x) * 220 }
+    else { const sp = 34 * dt / d; c.x += dx * Math.min(1, sp); c.y += dy * Math.min(1, sp) }
+    c.x = Math.min(c.x, a.r - 30);
+  }
+  cheersT -= dt;
+}
+let emoteClock = 0;
+function randomEmotes(dt) {
+  if ((emoteClock -= dt) > 0) return; emoteClock = rnd(0.8, 1.8);
+  const ready = [...chars.values()].filter(c => c.frames && !(c.emoteT > 0)); if (!ready.length) return;
+  const c = ready[Math.floor(Math.random() * ready.length)];
+  if (Math.random() < 0.2) { c.solo = 2.2; c.soloPose = Math.random() < .5 ? 'dance' : c.drink } else { c.emote = FACES[Math.floor(Math.random() * FACES.length)]; c.emoteT = 2.6 }
+}
+function drawText() {
+  if (cheersT > 0) bigText('짠! 🍻', 1 - cheersT / 3);
+  else if (announce && announce.t < 3) bigText(announce.text, announce.t / 3);
+  if (!chars.size) { g.font = `28px 'Do Hyeon'`; g.textAlign = 'center'; g.fillStyle = '#fff7e8aa'; g.fillText('QR을 찍으면 여기에 캐릭터가 들어와요', area().cx, 400) }
+}
+function bigText(t, p) {
+  const sc = p < .12 ? p / .12 : 1, al = p > .85 ? (1 - p) / .15 : 1;
+  g.save(); g.globalAlpha = al; g.translate(area().cx, 210); g.scale(sc, sc);
+  g.font = `64px 'Do Hyeon'`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 10; g.strokeStyle = '#2b1a00'; g.strokeText(t, 0, 0); g.fillStyle = '#ffcf4a'; g.fillText(t, 0, 0);
+  g.restore();
+}
+$('#cheersBtn').onclick = () => { cheersT = 3 };
+// 캐릭터를 누르면 내보내기(마스터 비밀번호로 서버에서 지운다)
+cv.addEventListener('click', async e => {
+  const x = e.clientX / S, y = e.clientY / S;
+  const hit = [...chars.values()].sort((p, q) => q.y - p.y).find(c => Math.abs(c.x - x) < 26 && y < c.y + 26 && y > c.y - 110);
+  if (!hit || !confirm(`${hit.nick} 캐릭터를 회식장에서 내보낼까요?`)) return;
+  const r = await post('/api/kick', { pin, id: hit.id });
+  if (r.ok) chars.delete(hit.id); else alert(r.error || '내보내지 못했어요');
+});
+document.addEventListener('keydown', e => { if (e.key === ' ' && $('#pinModal').classList.contains('hide') && $('#setupModal').classList.contains('hide')) { e.preventDefault(); cheersT = 3 } });
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+  if (announce) announce.t += dt;
+  update(dt); randomEmotes(dt);
+  const a = area();
+  g.clearRect(0, 0, LW, LH); drawRoom(a.cx);
+  [...chars.values()].sort((p, q) => p.y - q.y).forEach(drawChar);
+  drawText();
+  requestAnimationFrame(loop);
+}
+await document.fonts.load(`20px 'Do Hyeon'`).catch(() => {});
+await loadEvent(); poll();
+setInterval(poll, 2000); setInterval(loadEvent, 5000);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

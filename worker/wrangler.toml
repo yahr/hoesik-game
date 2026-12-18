@@ -1,0 +1,27 @@
+# 회식 게임 API. 반드시 이 worker/ 폴더에서 wrangler 를 실행한다(저장소 루트에서 하면 .env 까지 올라갈 수 있다)
+name = "hoesik-game-api"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+# 로컬 wrangler dev 에서 화면(docs/)도 같이 띄운다. 배포된 화면은 GitHub Pages
+[assets]
+directory = "../docs"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hoesik-game-db"
+database_id = "b04b29d3-83b4-4455-be55-55999aa7093f"
+
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "hoesik-game-images"
+
+[vars]
+GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image"
+# API 를 부를 수 있는 화면 주소(쉼표로 구분)
+ALLOWED_ORIGINS = "https://yahr.github.io,http://localhost:8787"
+
+# Gemini 가 일부 지역(Cloudflare 엣지)을 막아서 미국 리전에서 실행(전먹대 2026-11-24 확인)
+[placement]
+region = "gcp:us-central1"

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>회식장 입장</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gowun+Dodum&display=swap">
+<style>
+  :root { --bg: #1d1430; --card: #2b2045; --line: #4a3a6e; --amber: #ffb547; --pink: #ff6fa3; --ink: #fff7e8; --sub: #c9b9e6; }
+  * { box-sizing: border-box; margin: 0 }
+  body { min-height: 100dvh; background: radial-gradient(120% 60% at 50% 0%, #3b2660 0%, var(--bg) 60%); color: var(--ink);
+    font: 16px/1.5 'Gowun Dodum', system-ui, sans-serif; word-break: keep-all; padding: 20px 16px calc(28px + env(safe-area-inset-bottom)) }
+  .wrap { max-width: 440px; margin: 0 auto }
+  .lights { height: 14px; margin: -8px -16px 14px; background: radial-gradient(circle, #ffd36b 0 3px, transparent 4px) 0 0/28px 14px; animation: blink 1.6s steps(2) infinite }
+  @keyframes blink { 50% { filter: hue-rotate(140deg) brightness(1.2) } }
+  header { text-align: center; margin-bottom: 18px }
+  header img { max-height: 44px; max-width: 60%; object-fit: contain; background: #fff; border-radius: 8px; padding: 4px 8px; margin-bottom: 8px }
+  .company { color: var(--amber); font: 18px 'Do Hyeon' }
+  h1 { font: 34px/1.15 'Do Hyeon', sans-serif; letter-spacing: -.5px }
+  .lead { color: var(--sub); margin-top: 6px }
+  .card { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 18px; box-shadow: 0 6px 0 #120c20 }
+  label.t { display: block; font: 18px 'Do Hyeon'; margin-bottom: 8px }
+  input[type=text] { width: 100%; font: inherit; font-size: 18px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); background: #191127; color: var(--ink); outline: none }
+  input[type=text]:focus { border-color: var(--amber) }
+  .shot { margin: 18px auto 6px; width: 168px; height: 168px; border-radius: 50%; border: 3px dashed var(--amber); display: grid; place-items: center; text-align: center;
+    cursor: pointer; background: #191127 center/cover no-repeat; font: 19px/1.3 'Do Hyeon'; color: var(--amber); position: relative }
+  .shot.has { border-style: solid; color: transparent }
+  .shot.has::after { content: '다시 찍기'; position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); background: var(--amber); color: #2b1a00; font: 14px 'Do Hyeon'; padding: 3px 10px; border-radius: 99px }
+  .shot .ic { font-size: 40px; display: block }
+  .note { color: var(--sub); font-size: 13px; text-align: center; margin-top: 18px }
+  .btn { display: block; width: 100%; margin-top: 16px; padding: 15px; border: 0; border-radius: 14px; font: 22px 'Do Hyeon'; color: #2b1a00;
+    background: linear-gradient(#ffc969, var(--amber)); box-shadow: 0 5px 0 #b86f12; cursor: pointer }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b86f12 }
+  .btn:disabled { filter: grayscale(.8) brightness(.7); cursor: default }
+  .btn.ghost { background: transparent; color: var(--sub); box-shadow: none; border: 2px solid var(--line); font-size: 18px }
+  .err { color: #ff8b8b; text-align: center; margin-top: 10px; min-height: 1.5em }
+  .hide { display: none !important }
+  /* 그리는 중 */
+  .drawing { text-align: center; padding: 36px 18px }
+  .pix { width: 96px; height: 96px; margin: 0 auto 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px }
+  .pix i { background: var(--amber); border-radius: 3px; animation: pop 1.2s infinite }
+  @keyframes pop { 0%, 100% { opacity: .15; transform: scale(.6) } 50% { opacity: 1; transform: scale(1) } }
+  .drawing h2 { font: 26px 'Do Hyeon' }
+  .tip { color: var(--sub); margin-top: 8px; min-height: 3em }
+  /* 결과 */
+  .done h2 { font: 26px 'Do Hyeon'; text-align: center }
+  .done .lead { text-align: center; margin-bottom: 14px }
+  .sec { font: 16px 'Do Hyeon'; color: var(--amber); margin: 14px 0 8px }
+  .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
+  .drinks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+  .drinks button { font: 15px 'Do Hyeon'; color: var(--ink); background: #191127; border: 2px solid var(--line); border-radius: 12px; padding: 6px 4px; cursor: pointer; min-width: 0 }
+  .drinks button canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated }
+  .drinks button[aria-pressed=true] { border-color: var(--amber); background: #3a2a14; box-shadow: 0 0 0 2px var(--amber) inset }
+  .cell { background: #191127; border: 2px solid var(--line); border-radius: 12px; padding: 6px 4px 4px; text-align: center; min-width: 0 }
+  .cell canvas { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated }
+  .cell span { display: block; font-size: 12px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .hero { display: flex; justify-content: center; margin: 4px 0 2px }
+  .hero canvas { height: 180px; image-rendering: pixelated; animation: bob 1s ease-in-out infinite alternate }
+  @keyframes bob { to { transform: translateY(-6px) } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="lights"></div>
+  <header>
+    <img id="logo" class="hide" alt="">
+    <div class="company" id="company"></div>
+    <h1 id="title">회식장 입장</h1>
+    <p class="lead">셀카 한 장이면 내 캐릭터가 회식장에 들어가요</p>
+  </header>
+
+  <!-- 1. 입장 -->
+  <section class="card hide" id="s-form">
+    <label class="t" for="nick">이름 또는 닉네임</label>
+    <input type="text" id="nick" maxlength="10" placeholder="예: 김대리" autocomplete="nickname">
+    <label class="shot" id="shot" for="file"><span><span class="ic">📸</span>셀카 찍기</span></label>
+    <input type="file" id="file" accept="image/*" capture="user" class="hide">
+    <button class="btn" id="go" disabled>내 캐릭터 만들기</button>
+    <p class="err" id="err"></p>
+    <p class="note">사진은 외부 AI 이미지 서비스로 보내 캐릭터를 그리는 데만 쓰고 저장하지 않아요.</p>
+  </section>
+
+  <!-- 1-1. 이 브라우저는 이미 입장함 -->
+  <section class="card drawing hide" id="s-lock">
+    <h2>이미 입장했어요</h2>
+    <p class="tip">캐릭터는 한 사람이 한 번만 만들 수 있어요. 앞에 있는 큰 화면을 보세요!</p>
+  </section>
+
+  <!-- 2. 그리는 중 -->
+  <section class="card drawing hide" id="s-wait">
+    <div class="pix" id="pix"></div>
+    <h2>캐릭터를 그리는 중이에요</h2>
+    <p class="tip" id="tip">20초쯤 걸려요. 화면을 닫지 말아 주세요!</p>
+  </section>
+
+  <!-- 3. 완성 -->
+  <section class="card done hide" id="s-done">
+    <h2><span id="meNick"></span>님 입장 완료! 🍻</h2>
+    <p class="lead">앞에 있는 큰 화면을 보세요. 내 캐릭터가 회식장에 들어갔어요</p>
+    <div class="hero"><canvas id="hero"></canvas></div>
+    <div class="sec">내 잔 고르기 <small style="color:var(--sub)">건배할 때 이 잔을 들어요</small></div>
+    <div class="drinks" id="drinkGrid"></div>
+    <div class="sec">전신 · 8방향</div>
+    <div class="grid" id="bodyGrid"></div>
+    <div class="sec">표정</div>
+    <div class="grid" id="faceGrid"></div>
+    <button class="btn ghost" id="redo">다시 그리기</button>
+    <p class="err" id="err2"></p>
+  </section>
+</div>
+<script src="config.js"></script>
+<script type="module">
+import { CELLS, BODY, FACES, DRINKS, loadFrames, packAtlas, atlasFrames } from './sprite.js';
+const API = window.API || '';
+const $ = s => document.querySelector(s);
+const store = { get: () => { try { return JSON.parse(localStorage.getItem('hoesik-me')) || {} } catch { return {} } }, set: v => localStorage.setItem('hoesik-me', JSON.stringify(v)) };
+let me = store.get(), photo = '';
+const LABEL = Object.fromEntries(CELLS);
+const TIPS = ['20초쯤 걸려요. 화면을 닫지 말아 주세요!', '정면, 대각선, 표정 여덟 가지를 한 번에 그리고 있어요', '건배 포즈도 같이 그려요 🍺', '엽기 표정이 어떻게 나올지 기대해 주세요'];
+for (let i = 0; i < 16; i++) $('#pix').append(Object.assign(document.createElement('i'), { style: `animation-delay:${(i % 4 + (i >> 2)) * .12}s` }));
+
+function show(id) { for (const s of ['form', 'lock', 'wait', 'done']) $('#s-' + s).classList.toggle('hide', s !== id) }
+
+
+// 셀카 → 정사각 768px JPEG
+$('#nick').value = me.nick || '';
+const ready = () => { $('#go').disabled = !($('#nick').value.trim() && photo) };
+$('#nick').addEventListener('input', ready);
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const bmp = await createImageBitmap(f).catch(() => null);
+  if (!bmp) { $('#err').textContent = '사진을 읽지 못했어요. 다시 찍어 주세요'; return }
+  const s = Math.min(bmp.width, bmp.height), n = Math.min(768, s), c = document.createElement('canvas'); c.width = c.height = n;
+  c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, n, n);
+  photo = c.toDataURL('image/jpeg', .85);
+  $('#shot').style.backgroundImage = `url(${photo})`; $('#shot').classList.add('has');
+  $('#err').textContent = ''; ready();
+});
+
+async function draw() {
+  const nick = $('#nick').value.trim();
+  show('wait'); let t = 0; const tipT = setInterval(() => $('#tip').textContent = TIPS[++t % TIPS.length], 4000);
+  try {
+    const r = await fetch(API + '/api/draw', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: me.id, token: me.token, nick, photo }) });
+    const d = await r.json().catch(() => ({}));
+    const id = r.headers.get('X-Id') || d.id, token = r.headers.get('X-Token') || d.token;
+    if (id && token) { me = { ...me, id, token, nick }; store.set(me) } // 그리기 전에 기록해 두어 이 브라우저로 새로 입장하지 못하게
+    if (!r.ok) throw new Error(d.error || '캐릭터를 못 그렸어요');
+    me = { ...me, left: +r.headers.get('X-Left') }; store.set(me);
+    const img = d.candidates?.[0]?.content?.parts?.find(x => x.inlineData)?.inlineData;
+    if (!img) throw new Error('캐릭터를 못 그렸어요. 다시 해 봐요');
+    $('#tip').textContent = '거의 다 됐어요! 캐릭터를 자르는 중…';
+    const frames = await loadFrames(`data:${img.mimeType};base64,${img.data}`);
+    const pack = packAtlas(frames);
+    const up = await fetch(`${API}/api/avatar?id=${encodeURIComponent(me.id)}`, { method: 'POST', headers: { 'X-Token': me.token, 'X-Meta': JSON.stringify({ sizes: pack.sizes, cell: pack.cell }) }, body: await (await fetch(pack.atlas)).blob() });
+    if (!up.ok) throw new Error('캐릭터를 올리지 못했어요. 다시 해 봐요');
+    renderDone(frames);
+  } catch (e) {
+    if (!me.done && me.id && !(me.left > 0)) { show('lock'); return } // 기회를 다 썼다
+    show(me.done ? 'done' : 'form');
+    $(me.done ? '#err2' : '#err').textContent = e.message;
+  } finally { clearInterval(tipT) }
+}
+$('#go').addEventListener('click', draw);
+$('#redo').addEventListener('click', () => { photo = ''; $('#shot').classList.remove('has'); $('#shot').style.backgroundImage = ''; ready(); show('form'); $('#err').textContent = '사진을 다시 찍으면 한 번 더 그려요' });
+
+function cellCanvas(f) {
+  const c = document.createElement('canvas'); const s = Math.max(f.w, f.h); c.width = c.height = s;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.drawImage(f.canvas || f.img, f.sx || 0, f.sy || 0, f.w, f.h, (s - f.w) / 2, s - f.h, f.w, f.h);
+  return c;
+}
+let heroT;
+function renderDone(frames) {
+  me.done = true; store.set(me);
+  $('#meNick').textContent = me.nick;
+  for (const [box, keys] of [['#bodyGrid', BODY], ['#faceGrid', FACES]]) {
+    $(box).innerHTML = '';
+    for (const k of keys) { const d = document.createElement('div'); d.className = 'cell'; d.append(cellCanvas(frames[k])); d.append(Object.assign(document.createElement('span'), { textContent: LABEL[k] })); $(box).append(d) }
+  }
+  // 잔 고르기
+  $('#drinkGrid').innerHTML = '';
+  for (const k of DRINKS) {
+    const b = document.createElement('button'); b.setAttribute('aria-pressed', (me.drink || 'beer') === k);
+    b.append(cellCanvas(frames[k]), LABEL[k]);
+    b.onclick = async () => {
+      const r = await fetch(API + '/api/drink', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: me.id, token: me.token, drink: k }) });
+      if (!r.ok) { $('#err2').textContent = '잔을 바꾸지 못했어요'; return }
+      me.drink = k; store.set(me); $('#err2').textContent = '';
+      [...$('#drinkGrid').children].forEach((x, i) => x.setAttribute('aria-pressed', DRINKS[i] === k));
+    };
+    $('#drinkGrid').append(b);
+  }
+  // 위쪽 큰 캐릭터: 8방향으로 한 바퀴 → 내 잔으로 건배
+  const hero = $('#hero'), seq = ['s', 'se', 'e', 'ne', 'n', 'nw', 'w', 'sw', 's', 'drink', 'drink'];
+  let i = 0; clearInterval(heroT);
+  const paint = () => { const k = seq[i++ % seq.length], c = cellCanvas(frames[k === 'drink' ? me.drink || 'beer' : k]); hero.width = c.width; hero.height = c.height; hero.getContext('2d').drawImage(c, 0, 0) };
+  paint(); heroT = setInterval(paint, 600);
+  $('#redo').classList.toggle('hide', !(me.left > 0));
+  $('#redo').textContent = `다시 그리기 (${me.left}번 남음)`;
+  show('done');
+}
+
+// 처음 열 때: 회식 정보 → 이 브라우저가 이번 회식에 이미 입장했는지 본다
+// 한 브라우저는 회식(round)마다 캐릭터를 한 번만 만든다. 마스터가 '참가자 모두 내보내기'를 하면 round 가 바뀌어 다시 만들 수 있다
+(async () => {
+  const e = await fetch(API + '/api/event').then(r => r.json()).catch(() => null);
+  if (!e) { show('form'); return }
+  if (e.title) { $('#title').textContent = e.title; document.title = e.title + ' 입장' }
+  if (e.company && !e.logo) $('#company').textContent = e.company; // 로고에 회사 이름이 있으면 한 번만
+  if (e.logo) { $('#logo').src = e.logo; $('#logo').classList.remove('hide') }
+  if (me.round !== e.round) { me = { round: e.round, nick: me.nick }; store.set(me) }
+  if (!me.id) { show('form'); return }
+  const list = await fetch(API + '/api/players').then(r => r.json()).catch(() => null);
+  const p = list?.find(x => x.id === me.id);
+  if (!p) { show(list ? 'lock' : 'form'); return } // 마스터가 내보낸 경우도 다시 만들지 못한다
+  me.drink = p.drink;
+  if (p.status === 'ok') {
+    const img = new Image(); img.src = `${API}/api/atlas/${p.id}?v=${p.v}`;
+    try { await img.decode(); renderDone(atlasFrames(img, p.sizes, p.cell)); return } catch { }
+  }
+  me.left = 2 - p.tries; store.set(me);
+  show(me.left > 0 && p.status !== 'ok' ? 'form' : 'lock'); // 그리다 실패했으면 남은 기회로 다시
+})();
+</script>
+</body>
+</html>

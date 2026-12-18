@@ -1,0 +1,152 @@
+// AI가 그린 캐릭터 시트(5x5 요청) → 프레임 25장(투명 배경, 픽셀 축소). 키잉은 전먹대 assets/sprite.js 에서 가져왔다.
+// 시트 바탕은 마젠타(#FF00FF). AI가 칸을 안 지키고(한 줄에 6명) 진한 보라 칸 선을 긋기도 해서,
+// 정해진 칸으로 자르지 않고 그림 덩어리를 줄 → 칸 순서로 찾는다(findSprites). 못 찾으면 5x5 칸으로 자른다.
+// 칸 순서는 shared/prompts.mjs PROMPT 와 같다. 1~3줄은 전신(8방향 + 춤 + 잔 6가지 건배), 4~5줄은 얼굴.
+export const COLS = 5, ROWS = 5;
+export const CELLS = [
+  ['s', '정면'], ['se', '오른쪽 앞'], ['e', '오른쪽'], ['ne', '오른쪽 뒤'], ['n', '뒷모습'],
+  ['nw', '왼쪽 뒤'], ['w', '왼쪽'], ['sw', '왼쪽 앞'], ['dance', '춤'], ['beer', '맥주'],
+  ['soju', '소주'], ['somaek', '소맥'], ['cola', '콜라'], ['cider', '사이다'], ['water', '물'],
+  ['neutral', '무표정'], ['smile', '미소'], ['beam', '환한 웃음'], ['wink', '찡긋'], ['cool', '멋짐'],
+  ['pretty', '예쁨'], ['goofy', '엽기'], ['tipsy', '알딸딸'], ['shock', '깜짝'], ['pout', '삐침'],
+];
+export const DIRS = ['s', 'se', 'e', 'ne', 'n', 'nw', 'w', 'sw'];
+export const DRINKS = ['beer', 'soju', 'somaek', 'cola', 'cider', 'water'];
+export const BODY = [...DIRS, 'dance', ...DRINKS];
+export const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goofy', 'tipsy', 'shock', 'pout'];
+/** 화면 이동 방향(dx, dy; y 는 아래가 +) → 8방향 칸. 아래로 걸으면 정면, 위로 걸으면 뒷모습 */
+export function dirFrame(dx, dy) { return ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'][((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8] }
+
+const isMag = (r, g, b) => Math.min(r, b) - g > 90 && Math.abs(r - b) < 90;
+// ponytail: 진한 보라 칸 선(약 90,0,90)도 바탕으로 본다. 옷이 아주 진한 자주색이면 같이 지워질 수 있다
+const isBg = (r, g, b) => isMag(r, g, b) || (r - g > 45 && b - g > 45 && Math.abs(r - b) < 50 && g < 70);
+const isPure = (r, g, b) => r >= 200 && b >= 200 && g <= 70;
+
+function keyOut(px, w, h) {
+  const bg = new Uint8Array(w * h), q = [];
+  const mag = i => isBg(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+  const edge = [];
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1);
+  for (const i of edge) if (!bg[i] && mag(i)) { bg[i] = 1; q.push(i) }
+  while (q.length) {
+    const i = q.pop(), x = i % w;
+    for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (n >= 0 && n < w * h && !bg[n] && mag(n)) { bg[n] = 1; q.push(n) }
+  }
+  for (let i = 0; i < w * h; i++) if (bg[i] || isPure(px[i * 4], px[i * 4 + 1], px[i * 4 + 2])) px[i * 4 + 3] = 0;
+  const lab = new Int32Array(w * h).fill(-1), comps = [];
+  for (let s = 0; s < w * h; s++) {
+    if (lab[s] >= 0 || !px[s * 4 + 3]) continue;
+    const id = comps.length, st = [s], cells = [];
+    let edgeHit = false;
+    lab[s] = id;
+    while (st.length) {
+      const i = st.pop(), x = i % w, y = (i / w) | 0;
+      cells.push(i);
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edgeHit = true;
+      for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) if (n >= 0 && lab[n] < 0 && px[n * 4 + 3]) { lab[n] = id; st.push(n) }
+    }
+    comps.push({ cells, edgeHit });
+  }
+  const big = comps.reduce((m, c) => (c.cells.length > (m?.cells.length || 0) ? c : m), null);
+  for (const c of comps) if (c !== big && c.edgeHit) for (const i of c.cells) px[i * 4 + 3] = 0;
+}
+
+/** 시트의 한 사각형 → 키잉 · 여백 자르기 · scale 배 픽셀 축소한 프레임 {w,h,data} */
+function cropFrame(px, W, x0, y0, w, h, scale) {
+  const cell = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) cell.set(px.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + x0 + w) * 4), y * w * 4);
+  keyOut(cell, w, h);
+  let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cell[(y * w + x) * 4 + 3]) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y }
+  if (bx1 < 0) return { w: 1, h: 1, data: new Uint8ClampedArray(4) };
+  const fw = Math.ceil((bx1 - bx0 + 1) / scale), fh = Math.ceil((by1 - by0 + 1) / scale), data = new Uint8ClampedArray(fw * fh * 4);
+  for (let fy = 0; fy < fh; fy++) for (let fx = 0; fx < fw; fx++) {
+    let n = 0, sr = 0, sg = 0, sb = 0;
+    for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
+      const x = bx0 + fx * scale + dx, y = by0 + fy * scale + dy;
+      if (x > bx1 || y > by1) continue;
+      const i = (y * w + x) * 4;
+      if (cell[i + 3]) { n++; sr += cell[i]; sg += cell[i + 1]; sb += cell[i + 2] }
+    }
+    if (n * 2 >= scale * scale) data.set([sr / n, sg / n, sb / n, 255], (fy * fw + fx) * 4);
+  }
+  return { w: fw, h: fh, data };
+}
+
+/** 그림 덩어리 사각형을 읽는 순서로 찾는다: 빈 가로줄로 줄을 나누고, 줄 안에서 빈 세로줄로 칸을 나눈다.
+ *  좁은 조각(따로 떨어진 잔 · 땀방울 · 거품)은 가까운 옆 칸에 붙인다. 돌려줌: [{x0,y0,x1,y1}] */
+export function findSprites(px, W, H) {
+  const fg = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) fg[i] = isBg(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) ? 0 : 1;
+  const runs = (n, has) => { const out = []; let s = -1; for (let i = 0; i <= n; i++) { const h = i < n && has(i); if (h && s < 0) s = i; if (!h && s >= 0) { out.push([s, i]); s = -1 } } return out };
+  const bands = runs(H, y => { let n = 0; for (let x = 0; x < W; x++) n += fg[y * W + x]; return n > 2 }).filter(([a, b]) => b - a > H * 0.04);
+  const rects = [];
+  for (const [y0, y1] of bands) {
+    let segs = runs(W, x => { let n = 0; for (let y = y0; y < y1; y++) n += fg[y * W + x]; return n > 1 }).filter(([a, b]) => b - a > 6); // 칸 선 조각(4~5px)은 버린다
+    for (;;) { // 좁은 조각 붙이기
+      if (segs.length < 2) break;
+      const ws = segs.map(([a, b]) => b - a).sort((a, b) => a - b), med = ws[Math.floor(ws.length * 0.75)];
+      const i = segs.findIndex(([a, b]) => b - a < med * 0.45);
+      if (i < 0) break;
+      const L = i > 0 ? segs[i][0] - segs[i - 1][1] : Infinity, R = i < segs.length - 1 ? segs[i + 1][0] - segs[i][1] : Infinity;
+      const j = L <= R ? i - 1 : i + 1, [a, b] = [Math.min(i, j), Math.max(i, j)];
+      segs.splice(a, 2, [segs[a][0], segs[b][1]]);
+    }
+    for (const [x0, x1] of segs) {
+      let t = y1, u = y0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (fg[y * W + x]) { if (y < t) t = y; if (y > u) u = y }
+      rects.push({ x0, y0: t, x1, y1: u + 1 });
+    }
+  }
+  return rects;
+}
+
+/** 찾은 사각형 → CELLS 순서. 뒤 10개는 얼굴, 그 앞은 몸.
+ *  몸이 15개보다 많으면(AI가 한 칸 더 그림) 앞에서 방향 8 · 춤 · 맥주 · 소주, 뒤에서 소맥 · 콜라 · 사이다 · 물을 고른다 */
+export function mapSprites(rects) {
+  if (rects.length < 25) return null;
+  const faces = rects.slice(-10), body = rects.slice(0, -10);
+  return [...body.slice(0, 11), ...body.slice(-4), ...faces];
+}
+
+/** RGBA 시트 → 프레임 25장(CELLS 순서) */
+export function sheetFrames(px, W, H, scale = 3) {
+  const rects = mapSprites(findSprites(px, W, H));
+  if (rects) return rects.map(r => cropFrame(px, W, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, scale));
+  const out = []; // 덩어리를 못 찾으면 5x5 칸으로 자른다
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const pad = Math.round((W / COLS) * 0.015), x0 = Math.round((c * W) / COLS) + pad, y0 = Math.round((r * H) / ROWS) + pad;
+    out.push(cropFrame(px, W, x0, y0, Math.round(((c + 1) * W) / COLS) - pad - x0, Math.round(((r + 1) * H) / ROWS) - pad - y0, scale));
+  }
+  return out;
+}
+
+/** 시트 주소 → { s: {canvas,w,h}, ..., pout } 25장. 시트 크기와 관계없이 픽셀 크기가 비슷하도록 scale 을 고른다 */
+export async function loadFrames(src) {
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src });
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  const scale = Math.max(1, Math.round(cv.width / COLS / 70)); // 1024px 시트 → 3
+  const fr = sheetFrames(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, scale);
+  return Object.fromEntries(CELLS.map(([k], i) => {
+    const f = fr[i], c = document.createElement('canvas'); c.width = f.w; c.height = f.h;
+    c.getContext('2d').putImageData(new ImageData(f.data, f.w, f.h), 0, 0);
+    return [k, { canvas: c, w: f.w, h: f.h }];
+  }));
+}
+
+/** 프레임 25장 → 한 장짜리 atlas(5x5, 칸 크기 = 가장 큰 프레임). 서버에는 이것만 올린다(수십 KB) */
+export function packAtlas(frames) {
+  const list = CELLS.map(([k]) => frames[k]);
+  const cw = Math.max(...list.map(f => f.w)), ch = Math.max(...list.map(f => f.h));
+  const c = document.createElement('canvas'); c.width = cw * COLS; c.height = ch * ROWS;
+  const g = c.getContext('2d');
+  list.forEach((f, i) => g.drawImage(f.canvas, (i % COLS) * cw, ((i / COLS) | 0) * ch));
+  return { atlas: c.toDataURL('image/png'), sizes: list.map(f => [f.w, f.h]), cell: [cw, ch] };
+}
+
+/** atlas 이미지 + sizes + cell → { s: {img, sx, sy, w, h}, ... } (drawImage 9인자로 그린다) */
+export function atlasFrames(img, sizes, [cw, ch]) {
+  return Object.fromEntries(CELLS.map(([k], i) => [k, { img, sx: (i % COLS) * cw, sy: ((i / COLS) | 0) * ch, w: sizes[i][0], h: sizes[i][1] }]));
+}

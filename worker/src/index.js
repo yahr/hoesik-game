@@ -1,0 +1,202 @@
+// 회식 게임 API (Cloudflare Worker). 화면은 GitHub Pages(docs/), 이 Worker 는 API 만 맡는다(로컬 wrangler dev 는 docs/ 도 같이 띄운다).
+// 저장: D1(참가자 · 설정 · 횟수 기록), R2(캐릭터 atlas · 로고 · 유니폼 · 장소 배경). 사진 원본 · AI 원본 시트는 저장하지 않는다.
+// 무료 요금제 CPU 10ms 안에 들도록 큰 그림은 풀지 않는다: AI 응답은 그대로 흘려보내고(폰이 잘라 atlas 만 올림), 그림은 R2 스트림으로 주고받는다.
+import { PROMPT, VENUE_PROMPT } from '../../shared/prompts.mjs';
+
+const MAX_TRY = 2;          // 한 명당 그림 최대 장수(처음 + 다시 그리기 1번)
+const MAX_PLAYERS = 80;
+const MAX_GENS_DAY = 300;   // ponytail: 하루 전체 상한. 장당 약 100원 → 최대 약 3만 원
+const BUSY_MS = 120_000;    // 그리는 중 상태가 이보다 오래되면 실패로 본다(폰을 닫은 경우)
+const DRINKS = ['beer', 'soju', 'somaek', 'cola', 'cider', 'water'];
+const BLOBS = ['logo', 'uniform', 'bg'];
+
+const json = (d, status = 200, headers = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
+const now = () => Date.now();
+const enc = new TextEncoder();
+function same(a, b) { // 길이가 같을 때만 상수 시간 비교
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const x = enc.encode(a), y = enc.encode(b);
+  return x.length === y.length && crypto.subtle.timingSafeEqual(x, y);
+}
+function b64(buf) { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s) }
+function imageType(u) { // 확장자 · 헤더 말고 파일 앞부분으로 확인
+  if (u[0] === 0x89 && u[1] === 0x50 && u[2] === 0x4e && u[3] === 0x47) return 'image/png';
+  if (u[0] === 0xff && u[1] === 0xd8 && u[2] === 0xff) return 'image/jpeg';
+  if (u[0] === 0x52 && u[1] === 0x49 && u[2] === 0x46 && u[3] === 0x46 && u[8] === 0x57 && u[9] === 0x45 && u[10] === 0x42 && u[11] === 0x50) return 'image/webp';
+  return '';
+}
+const cleanNick = v => String(v || '').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮]/g, '').trim().replace(/\s+/g, ' ').slice(0, 10);
+
+// ---- 횟수 제한(D1 hits 표) ----
+async function count(env, k, ms) { return (await env.DB.prepare('SELECT COUNT(*) n FROM hits WHERE k=? AND t>?').bind(k, now() - ms).first()).n }
+const hit = (env, k) => env.DB.prepare('INSERT INTO hits (k, t) VALUES (?, ?)').bind(k, now()).run();
+async function limited(env, k, max, ms) { if (await count(env, k, ms) >= max) return true; await hit(env, k); return false }
+async function pinCheck(env, ip, pin) {
+  const k = 'pin:' + ip;
+  if (await count(env, k, 600_000) >= 5) return json({ error: '비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요' }, 429);
+  if (env.MASTER_PIN && same(String(pin ?? ''), env.MASTER_PIN)) return null;
+  await hit(env, k);
+  return json({ error: '비밀번호가 달라요' }, 403);
+}
+
+// ---- AI(Gemini). 응답은 풀지 않고 그대로 돌려준다 ----
+function gemini(env, parts, aspectRatio) {
+  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_IMAGE_MODEL}:generateContent`, {
+    method: 'POST', headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio } } }),
+  });
+}
+const photoOf = v => /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(v || ''));
+
+// ---- 회식 설정 ----
+async function eventInfo(env, origin) {
+  const kv = Object.fromEntries((await env.DB.prepare('SELECT k, v FROM kv').all()).results.map(r => [r.k, r.v]));
+  const heads = Object.fromEntries(await Promise.all(BLOBS.map(async k => [k, await env.IMAGES.head('ev/' + k)])));
+  const url = k => `${origin}/api/blob/${k}?v=${heads[k].customMetadata?.v || 0}`;
+  return {
+    company: kv.company ?? '유일정밀', title: kv.title ?? '2026 송년회', v: +(kv.ver || 0),
+    round: kv.round || '1', // 참가자 모두 내보내기 때마다 바뀐다. 폰은 회식(round)마다 캐릭터를 한 번만 만든다
+    // 로고: 올린 것 → 그 주소, '빼기' 한 것(빈 파일) → 없음, 아직 안 정함 → 기본 유일정밀 로고(Pages 의 파일)
+    logo: heads.logo ? (heads.logo.size ? url('logo') : '') : 'yuilpc-logo.svg',
+    uniform: heads.uniform ? url('uniform') : '', bg: heads.bg ? url('bg') : '',
+  };
+}
+const bump = env => env.DB.prepare("INSERT INTO kv (k, v) VALUES ('ver', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(now())).run();
+
+async function route(req, env, url, ip) {
+  const p = url.pathname, POST = req.method === 'POST';
+  let m;
+  if (p === '/api/event') return json(await eventInfo(env, url.origin));
+  if ((m = /^\/api\/blob\/(logo|uniform|bg)$/.exec(p)) && !POST) {
+    const o = await env.IMAGES.get('ev/' + m[1]);
+    return o && o.size ? new Response(o.body, { headers: { 'Content-Type': o.httpMetadata?.contentType || 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
+  }
+  if (p === '/api/players') {
+    const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell FROM players ORDER BY at').all()).results;
+    return json(rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null })), 200, { 'Cache-Control': 'no-store' });
+  }
+  if ((m = /^\/api\/atlas\/([\w-]{1,20})$/.exec(p))) {
+    const o = await env.IMAGES.get('atlas/' + m[1]);
+    return o ? new Response(o.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
+  }
+  if (!POST) return json({ error: 'not found' }, 404);
+
+  // ---- 마스터 ----
+  if (p === '/api/login') { const b = await req.json(); return (await pinCheck(env, ip, b.pin)) || json({ ok: true }) }
+  if (p === '/api/setup') {
+    const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO kv (k, v) VALUES ('company', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(b.company || '').trim().slice(0, 30)),
+      env.DB.prepare("INSERT INTO kv (k, v) VALUES ('title', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(b.title || '').trim().slice(0, 40)),
+    ]);
+    await bump(env); return json({ ok: true });
+  }
+  if ((m = /^\/api\/blob\/(logo|uniform|bg)$/.exec(p))) { // 본문 = 그림 바이트(PNG · JPEG · WebP, 3MB 이하). 빈 본문 = 빼기
+    const bad = await pinCheck(env, ip, req.headers.get('X-Pin')); if (bad) return bad;
+    const buf = await req.arrayBuffer(), k = 'ev/' + m[1];
+    if (!buf.byteLength) { if (m[1] === 'logo') await env.IMAGES.put(k, new Uint8Array(0), { customMetadata: { v: String(now()) } }); else await env.IMAGES.delete(k) }
+    else {
+      const type = imageType(new Uint8Array(buf, 0, Math.min(12, buf.byteLength)));
+      if (!type || buf.byteLength > 3_000_000) return json({ error: 'PNG · JPEG · WebP 그림만 올릴 수 있어요(3MB 이하)' }, 400);
+      await env.IMAGES.put(k, buf, { httpMetadata: { contentType: type }, customMetadata: { v: String(now()) } });
+    }
+    await bump(env); return json({ ok: true });
+  }
+  if (p === '/api/venue') { // 장소 사진 → 도트 배경. AI 응답을 그대로 돌려주고, 마스터가 그림만 /api/blob/bg 로 올린다
+    const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
+    const ph = photoOf(b.photo);
+    if (!ph || ph[2].length > 3_000_000) return json({ error: '장소 사진을 다시 골라 주세요' }, 400);
+    if (!env.GEMINI_API_KEY) return json({ error: 'AI 키가 아직 없어요' }, 503);
+    if (await limited(env, 'venue', 10, 3_600_000) || await limited(env, 'gen', MAX_GENS_DAY, 86_400_000)) return json({ error: '배경 만들기 횟수를 다 썼어요. 잠시 뒤에 해 주세요' }, 429);
+    const r = await gemini(env, [{ text: VENUE_PROMPT }, { inlineData: { mimeType: ph[1], data: ph[2] } }], '16:9');
+    if (!r.ok) return json({ error: '배경을 못 만들었어요. 다시 해 주세요' }, 502);
+    return new Response(r.body, { headers: { 'Content-Type': 'application/json' } });
+  }
+  if (p === '/api/reset' || p === '/api/kick') {
+    const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
+    const ids = p === '/api/reset' ? (await env.DB.prepare('SELECT id FROM players').all()).results.map(r => r.id) : [String(b.id)];
+    if (ids.length) await env.IMAGES.delete(ids.map(id => 'atlas/' + id));
+    if (p === '/api/reset') await env.DB.batch([env.DB.prepare('DELETE FROM players'), env.DB.prepare('DELETE FROM hits WHERE t < ?').bind(now() - 86_400_000),
+      env.DB.prepare("INSERT INTO kv (k, v) VALUES ('round', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(now()))]);
+    else await env.DB.prepare('DELETE FROM players WHERE id = ?').bind(String(b.id)).run();
+    return json({ ok: true });
+  }
+
+  // ---- 참가자 ----
+  if (p === '/api/draw') {
+    const b = await req.json(), nick = cleanNick(b.nick), ph = photoOf(b.photo);
+    if (!nick) return json({ error: '이름을 적어 주세요' }, 400);
+    if (!ph || ph[2].length > 3_000_000) return json({ error: '셀카를 다시 찍어 주세요' }, 400);
+    let pl = b.id ? await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(String(b.id)).first() : null;
+    if (pl && !same(b.token, pl.token)) return json({ error: '내 캐릭터가 아니에요. 처음부터 다시 입장해 주세요' }, 403);
+    if (pl && pl.status === 'busy' && now() - pl.bt < BUSY_MS) return json({ error: '아직 그리는 중이에요' }, 409);
+    if (pl && pl.tries >= MAX_TRY) return json({ error: '다시 그리기는 한 번만 할 수 있어요' }, 429);
+    if (!env.GEMINI_API_KEY) return json({ error: 'AI 키가 아직 없어요' }, 503);
+    if (await limited(env, 'draw:' + ip, 4, 600_000)) return json({ error: '잠시 뒤에 다시 해 주세요' }, 429);
+    if (!pl) {
+      if ((await env.DB.prepare('SELECT COUNT(*) n FROM players').first()).n >= MAX_PLAYERS) return json({ error: '입장 인원이 꽉 찼어요' }, 429);
+      const id = crypto.randomUUID().slice(0, 8), token = b64(crypto.getRandomValues(new Uint8Array(18))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+      pl = { id, token, tries: 0, sizes: null };
+      await env.DB.prepare("INSERT INTO players (id, token, nick, status, at) VALUES (?, ?, ?, 'busy', ?)").bind(id, token, nick, now()).run();
+    }
+    const who = { 'X-Id': pl.id, 'X-Token': pl.token, 'X-Left': String(MAX_TRY - pl.tries - 1) };
+    if (await limited(env, 'gen', MAX_GENS_DAY, 86_400_000)) return json({ id: pl.id, token: pl.token, error: '오늘 캐릭터 그리기가 꽉 찼어요' }, 429);
+    await env.DB.prepare("UPDATE players SET nick = ?, status = 'busy', tries = tries + 1, bt = ?, upload = 0 WHERE id = ?").bind(nick, now(), pl.id).run();
+    const parts = [{ text: '' }, { inlineData: { mimeType: ph[1], data: ph[2] } }];
+    const uni = await env.IMAGES.get('ev/uniform');
+    if (uni) parts.push({ inlineData: { mimeType: uni.httpMetadata?.contentType || 'image/jpeg', data: b64(await uni.arrayBuffer()) } });
+    parts[0].text = PROMPT(!!uni);
+    const r = await gemini(env, parts, '1:1');
+    const back = pl.sizes ? 'ok' : 'fail';
+    if (!r.ok) {
+      console.warn('캐릭터 실패', r.status, (await r.text()).slice(0, 200));
+      await env.DB.prepare('UPDATE players SET status = ? WHERE id = ?').bind(back, pl.id).run();
+      return json({ id: pl.id, token: pl.token, error: '캐릭터를 못 그렸어요. 다시 해 봐요' }, 502);
+    }
+    // 그린 직후 한 번만 atlas 를 올릴 수 있다. 올리기 전까지 회식장에는 안 보인다
+    await env.DB.prepare('UPDATE players SET status = ?, upload = 1 WHERE id = ?').bind(back, pl.id).run();
+    return new Response(r.body, { headers: { 'Content-Type': 'application/json', ...who } });
+  }
+  if (p === '/api/avatar') { // 본문 = atlas PNG, X-Meta = {"sizes":[[w,h]×25],"cell":[w,h]}
+    const id = url.searchParams.get('id') || '', pl = await env.DB.prepare('SELECT token, upload FROM players WHERE id = ?').bind(id).first();
+    if (!pl || !same(req.headers.get('X-Token'), pl.token) || !pl.upload) return json({ error: '캐릭터를 올릴 수 없어요' }, 403);
+    let meta; try { meta = JSON.parse(req.headers.get('X-Meta') || '') } catch { meta = {} }
+    const okN = n => Number.isInteger(n) && n >= 0 && n <= 512;
+    const sizes = Array.isArray(meta.sizes) && meta.sizes.length === 25 && meta.sizes.every(s => Array.isArray(s) && s.length === 2 && s.every(okN)) ? meta.sizes : null;
+    const cell = Array.isArray(meta.cell) && meta.cell.length === 2 && meta.cell.every(n => okN(n) && n > 0) ? meta.cell : null;
+    const buf = await req.arrayBuffer();
+    if (!sizes || !cell || imageType(new Uint8Array(buf, 0, Math.min(12, buf.byteLength))) !== 'image/png' || buf.byteLength > 800_000) return json({ error: '캐릭터를 올리지 못했어요' }, 400);
+    await env.IMAGES.put('atlas/' + id, buf, { httpMetadata: { contentType: 'image/png' } });
+    await env.DB.prepare("UPDATE players SET sizes = ?, cell = ?, status = 'ok', v = ?, upload = 0 WHERE id = ?").bind(JSON.stringify(sizes), JSON.stringify(cell), now(), id).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/drink') {
+    const b = await req.json(), pl = await env.DB.prepare('SELECT token FROM players WHERE id = ?').bind(String(b.id || '')).first();
+    if (!pl || !same(b.token, pl.token) || !DRINKS.includes(b.drink)) return json({ error: '잔을 바꾸지 못했어요' }, 400);
+    await env.DB.prepare('UPDATE players SET drink = ? WHERE id = ?').bind(b.drink, String(b.id)).run();
+    return json({ ok: true });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), origin = req.headers.get('Origin');
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('not found', { status: 404 });
+    // 허락한 화면 주소(GitHub Pages · 로컬)에서 온 요청만 받는다. 그림 GET 은 <img> 로 읽으니 Origin 이 없다
+    const allowed = !origin || origin === url.origin || (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).includes(origin);
+    const cors = {
+      'Access-Control-Allow-Origin': allowed && origin ? origin : url.origin, Vary: 'Origin',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Token, X-Pin, X-Meta', 'Access-Control-Allow-Methods': 'GET, POST',
+      'Access-Control-Expose-Headers': 'X-Id, X-Token, X-Left', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+    };
+    if (req.method === 'OPTIONS') return new Response(null, { status: allowed ? 204 : 403, headers: cors });
+    if (!allowed) return json({ error: 'forbidden' }, 403, cors);
+    let res;
+    try { res = await route(req, env, url, req.headers.get('CF-Connecting-IP') || '?') }
+    catch (e) { console.warn('API 오류', String(e).slice(0, 200)); res = json({ error: '요청을 읽지 못했어요' }, 400) }
+    res = new Response(res.body, res);
+    for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+    return res;
+  },
+};
