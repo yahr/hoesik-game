@@ -68,12 +68,17 @@
   .bombSvg .spark { animation: flick .09s infinite alternate; transform-origin: 101px 15px }
   @keyframes flick { to { transform: scale(1.5) rotate(40deg); opacity: .75 } }
   /* 폭탄 든 사람 폰 */
-  #bombMe { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; text-align: center; padding: 20px;
-    background: radial-gradient(circle at 50% 45%, #ff4b3b 0, #8a0f1c 55%, #2a0610 100%); animation: alarm .45s infinite alternate }
-  @keyframes alarm { to { filter: brightness(1.3) saturate(1.2) } }
+  #bombMe { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; padding: 22px 16px 28px;
+    background: radial-gradient(ellipse at 50% 45%, #0000 38%, #ff1e1e88 72%, #6a0010e6 100%); animation: alarm .45s infinite alternate, holdIn .5s both }
+  @keyframes alarm { to { box-shadow: inset 0 0 60px 20px #ff3b3b } }
+  @keyframes holdIn { from { opacity: 0 } }
+  #bombMe .hold { position: relative; width: min(62vw, 34vh); animation: holdPop .5s cubic-bezier(.2, 1.6, .4, 1) both }
+  @keyframes holdPop { from { transform: scale(.2) } }
+  #bombMe .hold canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 50%; background: #fff5e8; border: 6px solid #ffcf4a; box-shadow: 0 0 0 6px #d0101e, 0 10px 30px #000a; animation: jitter .14s infinite }
+  #bombMe .hold .bombSvg { position: absolute; width: 62%; right: -22%; bottom: -16%; animation: jitter .09s infinite; filter: drop-shadow(0 6px 6px #000a) }
+  #bombMe .sweat { position: absolute; left: -6%; top: 4%; font-size: min(12vw, 7vh); animation: jitter .2s infinite }
   #bombMe h2 { font: clamp(30px, 8vw, 52px)/1.1 'Do Hyeon'; color: #fff; text-shadow: 0 4px 0 #000a }
   #bombMe p { font: clamp(16px, 4.5vw, 22px) 'Do Hyeon'; color: #ffe1a8 }
-  #bombMe .bombSvg { width: min(52vw, 34vh); animation: jitter .11s infinite }
   @keyframes jitter { 25% { transform: translate(-4px, 2px) rotate(-4deg) } 75% { transform: translate(4px, -2px) rotate(4deg) } }
   #passBtn { font: clamp(30px, 9vw, 44px) 'Do Hyeon'; border: 0; border-radius: 22px; padding: 14px 44px; cursor: pointer; color: #5a1a00;
     background: linear-gradient(#fff8d6, #ffcf4a); box-shadow: 0 8px 0 #a86a00, 0 0 40px #ffcf4a99; animation: pulse .6s infinite alternate }
@@ -160,7 +165,7 @@
 </svg></template>
 <div id="bombMe" class="hide">
   <h2>폭탄이 나한테 왔다!</h2>
-  <div id="bombMeArt"></div>
+  <div class="hold" id="bombMeArt"><span class="sweat">💦</span></div>
   <p>언제 터질지 아무도 몰라요. 빨리 넘겨요!</p>
   <button id="passBtn">넘기기 💨</button>
 </div>
@@ -504,7 +509,7 @@ $('#cheersBtn').onclick = () => { cheersT = 3 };
 // 캐릭터를 누르면 내보내기(마스터 비밀번호로 서버에서 지운다)
 cv.addEventListener('click', async e => {
   if (VIEW) {
-    const me = chars.get(ME); if (!myself || !me) return;
+    const me = chars.get(ME); if (!myself || !me || cam.k > 1.02) return;
     const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / S, y = (e.clientY - r.top) / S, a = area(), [y0, y1] = FLOOR();
     if (y < y0 - 40) return; // 벽은 못 간다
     const clamp = v => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
@@ -538,15 +543,24 @@ $('#msgForm').onsubmit = async e => {
 };
 document.addEventListener('keydown', e => { if (e.key === ' ' && $('#pinModal').classList.contains('hide') && $('#setupModal').classList.contains('hide')) { e.preventDefault(); cheersT = 3 } });
 
+// 폰에서 내가 폭탄을 들고 있으면 내 캐릭터 쪽으로 확대(얼굴 그림 아래로 몸과 폭탄이 보이게), 아니면 전체
+const cam = { k: 1, x: 0, y: 0 };
+function camera(dt) {
+  const me = chars.get(ME), on = VIEW && G.state === 'run' && G.holder === ME && me;
+  const k = on ? 2.6 : 1, x = on ? LW / 2 - me.x * k : 0, y = on ? LH * 0.82 - me.y * k : 0, e = Math.min(1, dt * 6);
+  cam.k += (k - cam.k) * e; cam.x += (x - cam.x) * e; cam.y += (y - cam.y) * e;
+}
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
   if (announce) announce.t += dt;
   update(dt); randomEmotes(dt);
   const a = area();
-  g.clearRect(0, 0, LW, LH); drawRoom(a.cx);
+  g.clearRect(0, 0, LW, LH);
+  camera(dt); g.save(); g.translate(cam.x, cam.y); g.scale(cam.k, cam.k);
+  drawRoom(a.cx);
   [...chars.values()].sort((p, q) => p.y - q.y).forEach(drawChar);
-  drawBombFx(dt);
+  drawBombFx(dt); g.restore();
   drawText();
   requestAnimationFrame(loop);
 }
@@ -594,7 +608,12 @@ function renderGame() {
     const s = Math.max(0, Math.floor((Date.now() + gOff - G.start) / 1000));
     $('#gameBar').innerHTML = `💣 <b>${esc(nim(holder?.nick || '누군가'))}</b>${G.holder === ME ? '(나!)' : ''} 손에 폭탄이! · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${G.passes}번 넘김`;
   }
-  $('#bombMe').classList.toggle('hide', !(run && G.holder === ME && myself));
+  const holding = run && G.holder === ME && !!myself, el = $('#bombMe');
+  if (holding && el.classList.contains('hide')) { // 내 당황한 얼굴(시트의 shock)이 폭탄을 든 모습
+    el.querySelector('canvas')?.remove(); el.querySelector('.hold').prepend(faceCanvas(chars.get(ME), 'shock'));
+    el.classList.remove('hide'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  }
+  if (!holding) el.classList.add('hide');
   const b = $('#bombBtn');
   b.textContent = run ? '⏹ 폭탄 게임 멈추기' : G.state === 'boom' ? '🧹 수배 전단 내리기' : '💣 폭탄 게임';
 }
