@@ -27,16 +27,16 @@
   #mePanel { position: fixed; left: 12px; right: 12px; bottom: 12px; background: #1d1430ee; border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px 12px }
   body.view.land #mePanel { left: auto; top: 12px; width: 250px; overflow-y: auto } /* 가로 화면: 오른쪽 칸 */
   #mePanel .ctl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 8px }
-  .pad { display: grid; grid-template-areas: '. u .' 'l . r' '. d .'; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 40px); gap: 3px }
-  .pad button { font-size: 18px; border: 2px solid var(--line); border-radius: 10px; background: #120c20; color: var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer }
-  .pad button.on { background: var(--amber); color: #2b1a00; border-color: var(--amber) }
-  .pad .u { grid-area: u } .pad .l { grid-area: l } .pad .r { grid-area: r } .pad .d { grid-area: d }
+  .dpad { display: grid; grid-template-areas: '. u .' 'l . r' '. d .'; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 40px); gap: 3px }
+  .dpad button { font-size: 18px; border: 2px solid var(--line); border-radius: 10px; background: #120c20; color: var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer }
+  .dpad button.on { background: var(--amber); color: #2b1a00; border-color: var(--amber) }
+  .dpad .u { grid-area: u } .dpad .l { grid-area: l } .dpad .r { grid-area: r } .dpad .d { grid-area: d }
   #faceRow { display: grid; gap: 6px }
   #faceRow button { font: 16px 'Do Hyeon'; color: var(--ink); padding: 8px 0; border: 2px solid var(--line); border-radius: 10px; background: #120c20; cursor: pointer; min-width: 0 }
   #faceRow button.on { background: linear-gradient(#ffc969, var(--amber)); color: #2b1a00; border-color: var(--amber) }
   #faceRow button:disabled { opacity: .6 }
   body.view.land #mePanel .ctl { grid-template-columns: 1fr }
-  body.view.land .pad { justify-content: center }
+  body.view.land .dpad { justify-content: center }
   #facePick { position: fixed; inset: 0; z-index: 7; background: #0008; display: flex; align-items: flex-end; justify-content: center; padding: 12px }
   #facePick .sheet { width: min(420px, 100%); background: #1d1430; border: 2px solid var(--amber); border-radius: 16px; padding: 12px; animation: holdIn .2s both }
   #facePick p { margin: 0 0 8px; text-align: center; font: 18px 'Do Hyeon'; color: var(--amber) }
@@ -54,6 +54,16 @@
   /* 비밀번호 · 설정 */
   .modal { position: fixed; inset: 0; background: #0d0818e6; display: flex; padding: 16px; z-index: 10; overflow-y: auto }
   .modal > .box { margin: auto }
+  #voteModal .vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 12px }
+  #voteModal .vs b { font: 22px 'Do Hyeon'; color: var(--amber) }
+  #voteModal input { width: 100%; min-width: 0; font: 20px 'Do Hyeon'; padding: 12px; border-radius: 12px; border: 2px solid var(--line); background: #120c20; color: var(--ink); text-align: center }
+  #voteModal input:focus { outline: none; border-color: var(--amber) }
+  #voteModal .chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 38vh; overflow-y: auto; margin-bottom: 14px }
+  #voteModal .chips button { font: 15px 'Gowun Dodum', sans-serif; padding: 6px 10px; border-radius: 99px; border: 2px solid var(--line); background: #120c20; color: var(--ink); cursor: pointer }
+  #voteModal .chips button.used { opacity: .45 }
+  #voteModal .vmRow { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px }
+  #voteModal .vmRow button { font: 18px 'Do Hyeon'; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); background: #120c20; color: var(--ink); cursor: pointer }
+  #voteModal #vmGo { background: linear-gradient(#ffc969, var(--amber)); color: #2b1a00; border-color: var(--amber) }
   .box { width: min(420px, 100%); background: var(--card); border: 2px solid var(--line); border-radius: 20px; padding: 22px; box-shadow: 0 8px 0 #120c20 }
   .box h2 { font: 28px 'Do Hyeon'; margin-bottom: 4px }
   .box .lead { color: var(--sub); margin-bottom: 16px }
@@ -146,6 +156,8 @@
   @keyframes posterIn { from { transform: translateY(-110vh) rotate(-30deg) } to { transform: rotate(-2deg) } }
   .poster .pin { position: absolute; top: 8px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a8a, #b3121f) }
   .poster h1 { font: clamp(40px, 9vh, 72px)/1 'Do Hyeon'; letter-spacing: .12em; color: #5a2a10; margin-top: 10px; text-shadow: 2px 2px 0 #c9a46a }
+  .poster.win h1 { font-size: clamp(32px, 7vh, 56px); letter-spacing: .06em }
+  .poster.win .stamp { color: #1a7f37; border-color: #1a7f37 }
   .poster .sub { font-size: clamp(13px, 2.2vh, 17px); letter-spacing: .3em; border-top: 3px double #5a2a10; border-bottom: 3px double #5a2a10; padding: 2px 0; margin: 4px 0 8px }
   .poster .faces { display: flex; justify-content: center; gap: 6px }
   .poster .faces canvas { margin: 0; min-width: 0; flex: 0 1 min(62%, 26vh); width: auto }
@@ -182,6 +194,7 @@
   <button id="nunchiBtn">🙊 눈치 게임</button>
   <button id="raceBtn">👟 달리기</button>
   <button id="voteBtn">⚖️ 밸런스 게임</button>
+  <button id="awardBtn" class="hide">🏆 포상 결정</button>
   <button class="sub" id="snapBtn">📸 기념 촬영</button>
   <button class="sub" id="tlBtn">🕘 타임라인</button>
   <button class="sub" id="qrBtn">QR 숨기기</button>
@@ -192,7 +205,7 @@
 <!-- 참가자 폰(보기 전용): 내 캐릭터 옮기기 · 한마디 -->
 <div id="mePanel" class="hide">
   <div class="ctl">
-    <div class="pad" aria-label="방향키"><button data-d="0,-1" class="u" aria-label="위">▲</button><button data-d="-1,0" class="l" aria-label="왼쪽">◀</button><button data-d="1,0" class="r" aria-label="오른쪽">▶</button><button data-d="0,1" class="d" aria-label="아래">▼</button></div>
+    <div class="dpad" aria-label="방향키"><button data-d="0,-1" class="u" aria-label="위">▲</button><button data-d="-1,0" class="l" aria-label="왼쪽">◀</button><button data-d="1,0" class="r" aria-label="오른쪽">▶</button><button data-d="0,1" class="d" aria-label="아래">▼</button></div>
     <div id="faceRow"></div>
   </div>
   <form id="msgForm"><input id="msgIn" maxlength="30" placeholder="한마디 남기기" autocomplete="off"><button>남기기</button></form>
@@ -219,6 +232,15 @@
 <div id="wanted" class="hide"></div>
 
 <!-- 마스터 비밀번호 -->
+<div class="modal hide" id="voteModal">
+  <div class="box">
+    <h2 id="vmTitle">⚖️ 밸런스 질문</h2>
+    <p class="lead">두 가지를 적거나, 아래 질문을 눌러 골라요</p>
+    <div class="vs"><input id="vmA" maxlength="20" placeholder="예: 짜장면" autocomplete="off"><b>VS</b><input id="vmB" maxlength="20" placeholder="예: 짬뽕" autocomplete="off"></div>
+    <div class="chips" id="vmChips"></div>
+    <div class="vmRow"><button type="button" class="sub" id="vmCancel">취소</button><button type="button" class="sub" id="vmRand">🎲 아무거나</button><button type="button" id="vmGo">시작 ▶</button></div>
+  </div>
+</div>
 <div class="modal" id="pinModal">
   <div class="box">
     <h2>마스터 입장</h2>
@@ -274,7 +296,7 @@ let pin = sessionStorage.getItem('hoesik-pin') || '';
 const Q = new URLSearchParams(location.search), VIEW = Q.has('view'), ME = Q.get('me');
 const myself = (() => { try { const m = JSON.parse(localStorage.getItem('hoesik-me')); return m?.id === ME ? m : null } catch { return null } })();
 if (VIEW) {
-  for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn', 'bombBtn', 'nunchiBtn', 'raceBtn', 'voteBtn', 'snapBtn', 'tlBtn']) $('#' + id).classList.add('hide');
+  for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn', 'bombBtn', 'nunchiBtn', 'raceBtn', 'voteBtn', 'awardBtn', 'snapBtn', 'tlBtn']) $('#' + id).classList.add('hide');
   $('#backBtn').classList.remove('hide'); document.body.classList.add('view'); pin = '';
   if (myself) $('#mePanel').classList.remove('hide');
 }
@@ -513,7 +535,7 @@ function drawChar(c) {
   }
   // 이름표
   g.font = `14px 'Do Hyeon'`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const mine = c.id === ME, loser = G.state === 'boom' && losersOf(G).includes(c.id), tag = loser ? '🚨 벌칙자 ' + c.nick : c.id === HOST ? '👑 ' + c.nick : c.nick, nw = g.measureText(tag).width + 14;
+  const mine = c.id === ME, loser = G.state === 'boom' && losersOf(G).includes(c.id), tag = loser ? '🚨 벌칙자 ' + c.nick : G.state === 'win' && G.winners?.includes(c.id) ? '🏆 ' + c.nick : c.id === HOST ? '👑 ' + c.nick : c.nick, nw = g.measureText(tag).width + 14;
   g.fillStyle = loser ? (Math.floor(T * 5) % 2 ? '#ff2a2a' : '#ffcf4a') : mine ? '#ffcf4a' : '#1d1430cc'; rr(c.x - nw / 2, c.y + 6, nw, 20, 6); g.fill();
   g.fillStyle = loser ? '#000' : mine ? '#2b1a00' : '#fff7e8'; g.fillText(tag, c.x, c.y + 16.5);
   // 표정 말풍선
@@ -620,7 +642,7 @@ setInterval(() => {
   me.pinned = [clamp01(px + padDir[0] * 4 / (a.r - 100)), clamp01(py + padDir[1] * 4 / (y1 - y0))]; me.wait = 0; me.mt = Date.now() * 10; // 서버 값이 와도 덮지 않게
   padSend();
 }, 50);
-for (const b of document.querySelectorAll('.pad button')) {
+for (const b of document.querySelectorAll('.dpad button')) {
   b.addEventListener('pointerdown', e => { e.preventDefault(); padDir = b.dataset.d.split(',').map(Number); b.classList.add('on'); b.setPointerCapture?.(e.pointerId) });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { if (!padDir) return; padDir = null; b.classList.remove('on'); padSend(true) });
 }
@@ -695,13 +717,18 @@ function onGame(n) {
   if (n.state === 'run' && n.holder === ME && (fresh || was.holder !== ME)) navigator.vibrate?.([80, 40, 80]);
   if (n.state === 'run' && fresh) sessionStorage.setItem('hoesik-game', String(n.id)); // 이 판은 이미 회식장에 와 있다
   if (n.state === 'boom' && (fresh || was.state !== 'boom')) explode(n);
+  if (n.state === 'round' && (fresh || was.state !== 'round')) roundEnd(n);
+  if (n.state === 'win' && (fresh || was.state !== 'win')) award(n);
   if (n.state === 'off') { boomFx = null; flight = null; clearTimeout(waveTimer); for (const id of ['wanted', 'boomMe', 'playMe']) $('#' + id).classList.add('hide') }
   renderGame();
 }
 function renderGame() {
   const run = G.state === 'run', holder = chars.get(G.holder);
   $('#gameBar').classList.toggle('hide', !run);
-  for (const id of ['nunchiBtn', 'raceBtn', 'voteBtn']) $('#' + id).classList.toggle('hide', VIEW || G.state !== 'off');
+  const rnd = G.type === 'vote' && G.state === 'round';
+  for (const id of ['nunchiBtn', 'raceBtn']) $('#' + id).classList.toggle('hide', VIEW || G.state !== 'off');
+  $('#voteBtn').classList.toggle('hide', VIEW || !(G.state === 'off' || rnd)); $('#awardBtn').classList.toggle('hide', VIEW || !rnd);
+  $('#voteBtn').textContent = rnd ? `➡️ 다음 질문 (${G.alive.length}명)` : '⚖️ 밸런스 게임';
   if (run && G.type !== 'bomb') {
     $('#gameBar').innerHTML = gameBarText();
     const shown = renderPlay();
@@ -710,7 +737,7 @@ function renderGame() {
     $('#bombBtn').textContent = '⏹ 게임 멈추기';
     return;
   }
-  renderPlay();
+  const playing = renderPlay();
   if (run) {
     // 터지는 때를 짐작할 수 있는 것(경과 시간 · 남은 초)은 보이지 않는다: 누가 들었는지와 넘긴 횟수만
     $('#gameBar').innerHTML = `💣 <b>${esc(nim(holder?.nick || '누군가'))}</b>${G.holder === ME ? '(나!)' : ''} 손에 폭탄이! · ${G.passes}번 넘김`;
@@ -721,9 +748,9 @@ function renderGame() {
     el.classList.remove('hide'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   }
   if (!holding) el.classList.add('hide');
-  document.body.classList.toggle('holding', holding); document.body.classList.toggle('boomed', VIEW && G.state === 'boom');
+  document.body.classList.toggle('holding', holding || playing); document.body.classList.toggle('boomed', VIEW && G.state === 'boom');
   const b = $('#bombBtn');
-  b.textContent = run ? '⏹ 게임 멈추기' : G.state === 'boom' ? '🧹 결과 내리기' : '💣 폭탄 게임';
+  b.textContent = run ? '⏹ 게임 멈추기' : G.state !== 'off' ? '🧹 결과 내리기' : '💣 폭탄 게임';
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 setInterval(() => { if (G.state === 'run') renderGame() }, 1000); // 1초마다 째깍 소리는 없앴다(세면 경과 시간을 알 수 있어서)
@@ -789,6 +816,33 @@ function boomMine(n, c) {
   card.insertBefore(faceCanvas(c), card.children[2]);
 }
 const PICK = (a, n, k) => a[(Math.floor(n / 7) + k) % a.length]; // 같은 판이면 모든 화면에 같은 문구
+function roundEnd(n) { // 밸런스 서바이벌: 한 판 끝, 많은 쪽만 남는다
+  sfx('pass'); announce = { text: `${n.round}라운드 · ${n.alive.length}명 생존!`, t: 0 };
+  for (const id of n.out) { const c = chars.get(id); if (c) { c.emote = 'shock'; c.emoteT = 3; c.forced = true } }
+  for (const id of n.alive) { const c = chars.get(id); if (c) act(c, 'beam') }
+  if (!VIEW) record('r' + n.id, `⚖️ ${n.round}라운드 “${n.q[0]}” ${n.tally[0]}명 vs “${n.q[1]}” ${n.tally[1]}명 → ${n.alive.length}명 생존`);
+}
+function award(n) { // 마지막에 남은 사람에게 포상
+  const W = n.winners || [];
+  if (!W.length) { announce = { text: '포상 대상이 없어요 😅', t: 0 }; return }
+  cheersT = 3; announce = { text: '🏆 포상 결정!', t: 0 }; navigator.vibrate?.(W.includes(ME) ? [200, 80, 200, 80, 400] : 100);
+  for (const id of W) { const c = chars.get(id); if (c) act(c, 'dance') }
+  if (!VIEW) setTimeout(() => record('g' + n.id, `⚖️ 밸런스 게임 포상 · ${W.map(id => nim(chars.get(id)?.nick || '?')).join(' · ')} (${n.round}라운드 끝까지 생존)`, true), 900);
+  if (!inPlay()) setTimeout(() => G.id === n.id && G.state === 'win' && prize(n), 1500);
+}
+function prize(n, i = 0) { // 포상 전단(여럿이면 4초마다 다음 사람)
+  clearTimeout(waveTimer);
+  const W = n.winners, id = W[i % W.length], c = chars.get(id), el = $('#wanted'); el.innerHTML = '';
+  const p = document.createElement('div'); p.className = 'poster win';
+  p.innerHTML = `<i class="pin"></i><h1>CONGRATS</h1><div class="sub">밸런스 서바이벌 최종 생존</div>${W.length > 1 ? `<div class="wave">🏆 ${i % W.length + 1} / ${W.length}명</div>` : ''}`;
+  p.append(faceCanvas(c, 'beam'));
+  p.insertAdjacentHTML('beforeend', `<div class="name">${esc(nim(c?.nick || '?'))}</div><div class="bounty">포상 대상 🎁</div>
+    <dl><dt>기록</dt><dd>${n.round}라운드 끝까지 생존</dd><dt>마지막 질문</dt><dd>${esc(n.q[0])} vs ${esc(n.q[1])}</dd></dl>
+    ${W.length > 1 ? `<div class="order">함께 살아남은 사람: ${W.map(x => esc(chars.get(x)?.nick || '?')).join(' · ')}</div>` : ''}
+    <div class="foot">마스터에게 포상을 받으러 오세요 — 회식경찰청</div><div class="stamp">포상 확정</div>`);
+  el.append(p); el.classList.remove('hide');
+  if (W.length > 1) waveTimer = setTimeout(() => G.id === n.id && G.state === 'win' && prize(n, i + 1), 4000);
+}
 function crimeOf(n, id) {
   const c = chars.get(id), mineN = n.said?.find(s => s.ids.includes(id));
   if (n.type === 'nunchi') return n.why === 'same' ? `${mineN?.n}번을 ${losersOf(n).length}명이 동시에 외침` : '끝까지 눈치만 보다 못 외침';
@@ -844,18 +898,21 @@ $('#snapBtn').onclick = () => { sfx('tick'); announce = { text: '📸 찰칵!', 
 $('#tlBtn').onclick = () => open('timeline.html', '_blank', 'noopener');
 /* ---------- 눈치 게임 · 달리기 · 밸런스 게임 ---------- */
 let raceTaps = 0, raceSent = 0, playKey = '';
-const inPlay = () => VIEW && !!myself && G.state === 'run' && ['nunchi', 'race', 'vote'].includes(G.type) && !!G.players?.includes(ME);
+const inPlay = () => VIEW && !!myself && !!G.players?.includes(ME) && (G.state === 'run' && ['nunchi', 'race', 'vote'].includes(G.type) || G.type === 'vote' && (G.state === 'round' || G.state === 'win'));
 const gv = c => (c?.gid === G.id ? c.gv || 0 : 0);
-const VOTE_Q = [['짜장면', '짬뽕'], ['평생 야근', '평생 주말 출근'], ['회식 1차만', '회식 끝까지'], ['소주', '맥주'], ['여름 휴가', '겨울 휴가'], ['연봉 2배·주6일', '연봉 그대로·주4일'], ['부먹', '찍먹'], ['노래방', '볼링장']];
+const VOTE_Q = [['짜장면', '짬뽕'], ['부먹', '찍먹'], ['소주', '맥주'], ['삼겹살', '치킨'], ['회식 1차만', '회식 끝까지'], ['평생 야근', '평생 주말 출근'], ['여름 휴가', '겨울 휴가'],
+  ['연봉 2배·주6일', '연봉 그대로·주4일'], ['노래방', '볼링장'], ['출근 1시간 일찍', '퇴근 1시간 늦게'], ['라면에 계란', '라면에 치즈'], ['산', '바다'], ['아침형 인간', '저녁형 인간'],
+  ['휴가 3일 더', '보너스 100만 원'], ['팀장님 옆자리', '사장님 옆자리'], ['고기 굽기 담당', '건배사 담당'], ['민트초코 좋아', '민트초코 싫어'], ['카톡 답장 바로', '카톡 답장 나중에']];
+const usedQ = new Set();
 function gameSpot(c) { // 달리기: 레인 · 밸런스: 고른 쪽으로
-  if (!(G.state === 'run' || G.state === 'boom') || !G.players?.includes(c.id)) return null;
+  if (G.state === 'off' || !G.players?.includes(c.id)) return null;
   const a = area(), [y0, y1] = FLOOR(), i = G.players.indexOf(c.id), n = G.players.length;
   if (G.type === 'race') { const v = c.id === ME ? Math.max(gv(c), raceTaps) : gv(c); return { x: 70 + Math.min(1, v / G.goal) * (a.r - 160), y: y0 + 16 + (i + .5) * (y1 - y0 - 24) / n } }
   if (G.type === 'vote') { const v = gv(c); c.vr ||= [Math.random(), Math.random()]; const cx = v === 1 ? a.r * .22 : v === 2 ? a.r * .78 : a.r * .5; return { x: cx + (c.vr[0] - .5) * a.r * (v ? .3 : .12), y: y0 + 24 + c.vr[1] * (y1 - y0 - 30) } }
   return null;
 }
 function drawGameFloor() {
-  if (!(G.state === 'run' || G.state === 'boom')) return;
+  if (G.state === 'off') return;
   const a = area(), [y0, y1] = FLOOR();
   g.textAlign = 'center'; g.textBaseline = 'middle';
   if (G.type === 'race') {
@@ -877,7 +934,7 @@ function gameBarText() {
   const rest = G.players.filter(id => chars.has(id)).length;
   if (G.type === 'nunchi') { const last = G.said?.at(-1), left = G.players.filter(id => !G.said.some(s => s.ids.includes(id))).length; return `🙊 눈치 게임 · ${last ? `<b>${last.n}번</b>까지` : '1부터 외쳐요'} · 남은 ${left}명` }
   if (G.type === 'race') { const fin = G.players.filter(id => chars.get(id)?.gid === G.id && chars.get(id)?.gt).length; return `👟 달리기 · 골인 <b>${fin}</b> / ${rest}명 · 꼴찌가 벌칙!` }
-  if (G.type === 'vote') return `⚖️ <b>${esc(G.q[0])}</b> vs <b>${esc(G.q[1])}</b> · ${Math.max(0, Math.ceil((G.dl - Date.now()) / 1000))}초 · 적은 쪽이 벌칙!`;
+  if (G.type === 'vote') return `⚖️ ${G.round || 1}라운드 · <b>${esc(G.q[0])}</b> vs <b>${esc(G.q[1])}</b> · ${Math.max(0, Math.ceil((G.dl - Date.now()) / 1000))}초 · 적은 쪽 탈락!`;
   return '';
 }
 function renderPlay() { // 참가자 폰: 게임 화면(단계가 바뀔 때만 다시 그리고, 숫자만 고친다)
@@ -887,7 +944,7 @@ function renderPlay() { // 참가자 폰: 게임 화면(단계가 바뀔 때만 
   let phase = wait > 0 ? 'wait' : 'go';
   if (G.type === 'nunchi' && G.said.some(s => s.ids.includes(ME))) phase = 'said';
   if (G.type === 'race' && (raceTaps >= G.goal || (gv(me) && me.gt))) phase = 'done';
-  if (G.type === 'vote') phase = 'go';
+  if (G.type === 'vote') phase = G.state === 'round' ? (G.alive.includes(ME) ? 'in' : 'out') : G.state === 'win' ? (G.winners.includes(ME) ? 'win' : 'lose') : 'go';
   const key = G.id + phase;
   if (key !== playKey) {
     playKey = key; el.classList.remove('hide');
@@ -899,7 +956,11 @@ function renderPlay() { // 참가자 폰: 게임 화면(단계가 바뀔 때만 
       'race:wait': `<h2>${T}</h2><div class="big" id="pmCount"></div><p>버튼을 마구 눌러 큰 화면의 내 캐릭터를 달리게 해요.<br>꼴찌가 벌칙!</p>`,
       'race:go': `<h2>👟 달려!</h2><div class="bar"><i id="pmBar"></i></div><p id="pmInfo"></p><button class="play run" data-act="race">달려! 👟</button>`,
       'race:done': `<h2>🏁 골인!</h2><p id="pmInfo">큰 화면에서 다른 사람을 응원해요 📣</p>`,
-      'vote:go': `<h2>${T}</h2><p>둘 중 하나를 골라요. 적은 쪽이 벌칙!</p><div class="two"><button class="play" data-act="vote" data-v="1">${esc(G.q?.[0])}</button><button class="play" data-act="vote" data-v="2">${esc(G.q?.[1])}</button></div><p id="pmInfo"></p>`,
+      'vote:in': `<h2>✅ 살아남았어요!</h2><div class="big">${G.alive?.length}명</div><p>${G.round}라운드 통과! 다음 질문을 기다려요 👀</p>`,
+      'vote:out': `<h2>😅 탈락!</h2><p>${G.round}라운드에서 적은 쪽이었어요.<br>큰 화면에서 남은 사람을 응원해요 📣</p>`,
+      'vote:win': `<h2>🏆 포상 대상!</h2><div class="big">🎁</div><p>${G.round}라운드 끝까지 살아남았어요!<br>이 폰을 머리 위로 들어 보여 주세요 🙌</p>`,
+      'vote:lose': `<h2>🏆 포상 결정</h2><p>${esc(G.winners?.map(id => nim(chars.get(id)?.nick || '?')).join(' · ') || '없음')}<br>축하해 주세요 👏</p>`,
+      'vote:go': `<h2>${T}</h2><p>${G.round || 1}라운드 · 둘 중 하나를 골라요. 적은 쪽은 탈락, 끝까지 남으면 포상!</p><div class="two"><button class="play" data-act="vote" data-v="1">${esc(G.q?.[0])}</button><button class="play" data-act="vote" data-v="2">${esc(G.q?.[1])}</button></div><p id="pmInfo"></p>`,
     }[G.type + ':' + phase];
   }
   const $$ = id => el.querySelector('#' + id);
@@ -912,7 +973,7 @@ function renderPlay() { // 참가자 폰: 게임 화면(단계가 바뀔 때만 
   }
   if (G.type === 'race' && phase === 'go') { $$('pmBar').style.width = `${Math.min(100, raceTaps / G.goal * 100)}%`; $$('pmInfo').textContent = `${raceTaps} / ${G.goal}걸음` }
   if (G.type === 'race' && phase === 'done') { const r = G.players.filter(id => chars.get(id)?.gid === G.id && chars.get(id)?.gt).sort((p, q) => chars.get(p).gt - chars.get(q).gt).indexOf(ME); if (r >= 0) $$('pmInfo').textContent = `${r + 1}등으로 들어왔어요! 큰 화면에서 응원해요 📣` }
-  if (G.type === 'vote') {
+  if (G.type === 'vote' && phase === 'go') {
     const v = gv(me); el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', +b.dataset.v === v));
     $$('pmInfo').textContent = `${Math.max(0, Math.ceil((G.dl - Date.now()) / 1000))}초 남았어요 · ${v ? '바꿔도 돼요' : '얼른 골라요!'}`;
   }
@@ -939,17 +1000,30 @@ setInterval(() => { // 달리기: 누른 수를 0.35초마다 모아 보낸다(�
   raceSent = raceTaps; const me = chars.get(ME); if (me) { me.gid = G.id; me.gv = raceTaps; me.gAt = Date.now(); me.gt = raceTaps >= G.goal ? me.gt || Date.now() : null } // 앞 판 골인 시각은 지운다
   post('/api/race', { id: myself.id, token: myself.token, taps: raceTaps });
 }, 350);
-const splitQ = q => { const m = q.split(' vs ').length === 2 ? q.split(' vs ') : q.split('/'); return m.length === 2 ? m.map(s => s.trim()) : [] };
-for (const [id, action] of [['nunchiBtn', 'nunchi'], ['raceBtn', 'race'], ['voteBtn', 'vote']]) $('#' + id).onclick = async () => {
-  sfx('tick'); const b = { pin, action };
-  if (action === 'vote') {
-    const q = prompt('밸런스 질문을 "짜장면 vs 짬뽕" 또는 "짜장면/짬뽕"처럼 적어요. 비워 두면 준비된 질문 중 하나로 해요', ''); if (q === null) return;
-    const [x, y] = splitQ(q); [b.a, b.b] = x && y ? [x, y] : VOTE_Q[Math.floor(Math.random() * VOTE_Q.length)];
-  }
+for (const [id, action] of [['nunchiBtn', 'nunchi'], ['raceBtn', 'race'], ['voteBtn', 'vote'], ['awardBtn', 'award']]) $('#' + id).onclick = async () => {
+  sfx('tick'); const b = { pin, action, next: action === 'vote' && G.type === 'vote' && G.state === 'round' };
+  if (action === 'award' && !confirm(`남은 ${G.alive.length}명에게 포상을 줄까요?`)) return;
+  if (action === 'vote') return openVote(b);
+  startGame(b);
+};
+async function startGame(b) {
   const r = await post('/api/game', b);
   if (!r.ok) return alert(r.error || '게임을 시작하지 못했어요');
   onGame({ ...r.game, now: r.game.now || Date.now() });
-};
+}
+function openVote(b) { // 밸런스 질문 고르는 창
+  const m = $('#voteModal'); m.classList.remove('hide'); $('#vmA').value = $('#vmB').value = '';
+  $('#vmTitle').textContent = b.next ? `⚖️ ${(G.round || 1) + 1}라운드 질문 · ${G.alive.length}명` : '⚖️ 밸런스 질문';
+  $('#vmChips').innerHTML = ''; for (const [x, y] of VOTE_Q) {
+    const c = document.createElement('button'); c.type = 'button'; c.textContent = `${x} vs ${y}`; c.classList.toggle('used', usedQ.has(x + y));
+    c.onclick = () => { $('#vmA').value = x; $('#vmB').value = y }; $('#vmChips').append(c);
+  }
+  const go = () => { const x = $('#vmA').value.trim(), y = $('#vmB').value.trim(); if (!x || !y) return (x ? $('#vmB') : $('#vmA')).focus(); usedQ.add(x + y); m.classList.add('hide'); startGame({ ...b, a: x, b: y }) };
+  $('#vmGo').onclick = go; $('#vmCancel').onclick = () => m.classList.add('hide');
+  $('#vmRand').onclick = () => { const left = VOTE_Q.filter(([x, y]) => !usedQ.has(x + y)), all = left.length ? left : VOTE_Q, [x, y] = all[Math.floor(Math.random() * all.length)]; $('#vmA').value = x; $('#vmB').value = y };
+  $('#vmA').onkeydown = e => { if (e.key === 'Enter') $('#vmB').focus() }; $('#vmB').onkeydown = e => { if (e.key === 'Enter') go() };
+  setTimeout(() => $('#vmA').focus(), 50);
+}
 function drawBombAt(x, y, sc, shake) {
   const j = shake ? Math.sin(T * 60) * shake : 0;
   g.save(); g.translate(x + j, y); g.scale(sc, sc);

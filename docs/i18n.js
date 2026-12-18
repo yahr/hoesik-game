@@ -1,9 +1,9 @@
-// 다국어(한국어 · 크메르어 · 러시아어): 화면의 한국어 문구를 서버(/api/tr → Claude, D1 캐시)로 번역해 바꿔 끼운다.
+// 다국어(한국어 · 영어 · 크메르어 · 러시아어): 화면의 한국어 문구를 서버(/api/tr → Claude, D1 캐시)로 번역해 바꿔 끼운다.
 // 큰 화면(마스터)은 한국어 그대로. 숫자는 {0} 자리로 바꿔 번역하므로 "30 / 80걸음" 같은 문구도 한 번만 번역한다.
 (() => {
-  const LANGS = { ko: '한국어', km: 'ខ្មែរ', ru: 'Русский' };
+  const LANGS = { ko: '한국어', en: 'English', km: 'ខ្មែរ', ru: 'Русский' };
   const q = new URLSearchParams(location.search), page = location.pathname.split('/').pop();
-  if (!(page === 'join.html' || q.has('view'))) return; // 마스터 큰 화면은 번역하지 않는다
+  if (!(/^join(\.html)?$/.test(page) || q.has('view'))) return; // 마스터 큰 화면은 번역하지 않는다
   let lang = localStorage.getItem('hoesik-lang') || 'ko';
   const API = window.API || '', HANGUL = /[가-힣]/;
   const cache = JSON.parse(localStorage.getItem('hoesik-tr-' + lang) || '{}'), want = new Set(), orig = new WeakMap(), done = new WeakMap();

@@ -111,8 +111,10 @@ async function settle(env, g) {
   const rows = (await env.DB.prepare('SELECT id, gv, gt FROM players WHERE gid = ?').bind(g.id).all()).results, by = new Map(rows.map(r => [r.id, r])), ids = await aliveOf(env, g);
   if (g.type === 'vote') {
     const a = ids.filter(x => by.get(x)?.gv === 1), b = ids.filter(x => by.get(x)?.gv === 2), none = ids.filter(x => !by.get(x)?.gv);
-    const few = a.length === b.length ? [] : a.length < b.length ? a : b; // 같으면 무승부(안 고른 사람만 벌칙)
-    return { ...g, state: 'boom', losers: shuffle([...few, ...none]), why: few.length ? 'few' : 'tie', tally: [a.length, b.length, none.length] };
+    // 서바이벌: 많은 쪽만 남는다(같으면 고른 사람 모두, 아무도 안 골랐으면 그대로). 한 명 이하가 남으면 그 판이 최종 → 포상
+    const keep = a.length === b.length ? (a.length ? [...a, ...b] : ids) : a.length > b.length ? a : b, out = ids.filter(x => !keep.includes(x));
+    const n = { ...g, alive: keep, out, tally: [a.length, b.length, none.length], round: g.round || 1 };
+    return keep.length <= 1 ? { ...n, state: 'win', winners: keep } : { ...n, state: 'round' };
   }
   const prog = x => by.get(x)?.gv || 0, fin = ids.filter(x => by.get(x)?.gt).sort((p, q) => by.get(p).gt - by.get(q).gt), not = ids.filter(x => !by.get(x)?.gt);
   const low = not.length ? Math.min(...not.map(prog)) : 0;
@@ -220,8 +222,15 @@ async function route(req, env, url, ip) {
   if (p === '/api/game') { // 마스터: 폭탄 게임 시작(bomb) · 끝내기(stop)
     const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
     if (b.action === 'stop') { await putGame(env, { state: 'off' }); return json({ ok: true, game: { state: 'off' } }) }
-    if (!['bomb', 'nunchi', 'race', 'vote'].includes(b.action)) return json({ error: '없는 게임이에요' }, 400);
-    const ids = await okIds(env);
+    if (!['bomb', 'nunchi', 'race', 'vote', 'award'].includes(b.action)) return json({ error: '없는 게임이에요' }, 400);
+    let ids = await okIds(env), round = 1;
+    if (b.action === 'award' || b.next) { // 밸런스 서바이벌: 여기서 포상 결정 · 남은 사람끼리 다음 질문
+      const cur = await liveGame(env);
+      if (cur.type !== 'vote' || cur.state !== 'round') return json({ error: '이어 갈 밸런스 게임이 없어요' }, 409);
+      const alive = cur.alive.filter(x => ids.includes(x));
+      if (b.action === 'award' || alive.length < 2) { const g = { ...cur, state: 'win', winners: alive }; await putGame(env, g); return json({ ok: true, game: pubGame(g) }) }
+      ids = alive; round = (cur.round || 1) + 1;
+    }
     if (ids.length < 2) return json({ error: '두 명 이상 입장해야 시작할 수 있어요' }, 400);
     if (b.action !== 'bomb') {
       const t = now(), base = { type: b.action, id: rnd32(), state: 'run', start: t, players: ids };
@@ -231,15 +240,15 @@ async function route(req, env, url, ip) {
       if (b.action === 'vote') {
         const q = [cleanMsg(b.a).slice(0, 20), cleanMsg(b.b).slice(0, 20)];
         if (!q[0] || !q[1]) return json({ error: '두 가지 보기를 적어 주세요' }, 400);
-        g = { ...base, go: t + 1500, end: t + 1500 + VOTE_MS, q };
+        g = { ...base, go: t + 1500, end: t + 1500 + VOTE_MS, q, round };
       }
       await putGame(env, g); return json({ ok: true, game: pubGame(g) });
     }
     const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: crypto.getRandomValues(new Uint32Array(1))[0], /* 판 번호: 시작 시각을 쓰면 경과 시간이 드러난다 */ state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t + START_GRACE_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (START_GRACE_MS[1] - START_GRACE_MS[0] + 1), passes: 0 };
     await putGame(env, g); return json({ ok: true, game: pubGame(g) });
   }
-  if (p === '/api/tr') { // 화면 문구 번역(한국어 → 크메르어 · 러시아어). D1 tr 표에 한 번 번역한 것은 다시 쓰고, 없는 것만 Claude 에게 묻는다
-    const b = await req.json(), lang = { km: 'Khmer', ru: 'Russian' }[b.lang];
+  if (p === '/api/tr') { // 화면 문구 번역(한국어 → 영어 · 크메르어 · 러시아어). D1 tr 표에 한 번 번역한 것은 다시 쓰고, 없는 것만 Claude 에게 묻는다
+    const b = await req.json(), lang = { en: 'English', km: 'Khmer', ru: 'Russian' }[b.lang];
     const texts = [...new Set((Array.isArray(b.texts) ? b.texts : []).filter(t => typeof t === 'string' && t.length <= 160 && /[가-힣]/.test(t)))].slice(0, 40);
     if (!lang || !texts.length) return json({ ok: true, tr: {} });
     const q = '?,'.repeat(texts.length).slice(0, -1);
