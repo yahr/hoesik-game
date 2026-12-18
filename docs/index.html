@@ -588,7 +588,7 @@ function loop(now) {
 }
 /* ---------- 폭탄 게임 ---------- */
 // 서버가 터지는 시각을 숨기고 있다. 화면은 1초마다 상태를 읽어 누가 들고 있는지 · 터졌는지만 그린다
-let G = { state: 'off' }, gOff = 0, flight = null, boomFx = null;
+let G = { state: 'off' }, flight = null, boomFx = null;
 const KO = { beer: '맥주', soju: '소주', somaek: '소맥', cola: '콜라', cider: '사이다', water: '물' };
 const nim = n => (/님$/.test(n) ? n : n + '님');
 const headOf = c => ({ x: c.x, y: c.y - c.drop - (c.frames ? 92 * (0.95 + Math.min(1, Math.max(0, (c.y - FLOOR()[0]) / (FLOOR()[1] - FLOOR()[0]))) * 0.4) : 80) - 30 });
@@ -612,7 +612,7 @@ function sfx(kind) { // 소리: 째깍(tick) · 슝(pass) · 펑(boom). 화면�
 }
 function onGame(n) {
   if (!n) return;
-  gOff = n.now - Date.now(); // 서버 시계와의 차이(경과 시간 표시용)
+  n.dl = Date.now() + (n.left || 0); // 지금 든 사람이 넘겨야 하는 때(이 폰 시계 기준)
   const was = G; G = n;
   const fresh = n.id !== was.id;
   if (n.state === 'run' && (fresh || was.state !== 'run')) { boomFx = null; $('#wanted').classList.add('hide'); $('#boomMe').classList.add('hide') }
@@ -627,8 +627,8 @@ function renderGame() {
   const run = G.state === 'run', holder = chars.get(G.holder);
   $('#gameBar').classList.toggle('hide', !run);
   if (run) {
-    const s = Math.max(0, Math.floor((Date.now() + gOff - G.start) / 1000));
-    $('#gameBar').innerHTML = `💣 <b>${esc(nim(holder?.nick || '누군가'))}</b>${G.holder === ME ? '(나!)' : ''} 손에 폭탄이! ⏳${Math.max(0, Math.ceil(((G.hold || 5000) - (Date.now() + gOff - G.at)) / 1000))} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${G.passes}번 넘김`;
+    // 터지는 때를 짐작할 수 있는 것(경과 시간 · 남은 초)은 보이지 않는다: 누가 들었는지와 넘긴 횟수만
+    $('#gameBar').innerHTML = `💣 <b>${esc(nim(holder?.nick || '누군가'))}</b>${G.holder === ME ? '(나!)' : ''} 손에 폭탄이! · ${G.passes}번 넘김`;
   }
   const holding = run && G.holder === ME && !!myself, el = $('#bombMe');
   if (holding && el.classList.contains('hide')) { // 내 당황한 얼굴(시트의 shock)이 폭탄을 든 모습
@@ -641,10 +641,10 @@ function renderGame() {
   b.textContent = run ? '⏹ 폭탄 게임 멈추기' : G.state === 'boom' ? '🧹 수배 전단 내리기' : '💣 폭탄 게임';
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-setInterval(() => { if (G.state === 'run') { renderGame(); if (!VIEW) sfx('tick') } }, 1000);
+setInterval(() => { if (G.state === 'run') renderGame() }, 1000); // 1초마다 째깍 소리는 없앴다(세면 경과 시간을 알 수 있어서)
 setInterval(() => { // 폭탄 든 사람: 남은 초(5→0)
   if (G.state !== 'run' || G.holder !== ME) return;
-  const left = Math.max(0, Math.ceil(((G.hold || 5000) - (Date.now() + gOff - G.at)) / 1000)), el = $('#holdLeft');
+  const left = Math.max(0, Math.ceil((G.dl - Date.now()) / 1000)), el = $('#holdLeft');
   if (el.textContent !== String(left)) { el.textContent = left; if (left <= 2) { sfx('tick'); navigator.vibrate?.(40) } }
 }, 150);
 
@@ -722,7 +722,7 @@ function drawBombAt(x, y, sc, shake) {
 }
 function drawBombFx(dt) {
   if (G.state === 'run') {
-    const sec = (Date.now() + gOff - G.start) / 1000, shake = Math.min(5, 1 + sec / 12); // 오래될수록 더 떤다
+    const shake = 2.5; // 늘 같은 세기로 떤다(오래될수록 세게 떨면 경과 시간 힌트가 된다)
     if (flight) {
       flight.t += dt / 0.45;
       const a = chars.get(flight.from), b = chars.get(flight.to);

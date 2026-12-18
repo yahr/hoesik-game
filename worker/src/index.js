@@ -94,7 +94,9 @@ async function liveGame(env) {
   const n = { ...g, state: 'boom', loser: g.holder, why: g.at + HOLD_MS < g.end ? 'hold' : 'time' };
   return (await swapGame(env, raw, n)) ? n : (await readGame(env)).g; // 다른 요청이 먼저 바꿨으면 그 값을 쓴다
 }
-const pubGame = g => { const { end, ...rest } = g; return { ...rest, now: now() } }; // 터지는 시각은 절대 내보내지 않는다
+// 내보내지 않는 것: 터지는 시각(end), 시작 시각(start), 받은 시각(at, 첫 사람은 시작 + 15초라 시작 시각이 드러난다).
+// 대신 지금 든 사람이 넘겨야 할 때까지 남은 ms(left)만 준다
+const pubGame = g => { const { end, start, at, ...rest } = g, t = now(); return { ...rest, left: g.state === 'run' ? Math.max(0, at + (g.hold || HOLD_MS) - t) : 0, now: t } };
 const okIds = async (env, not = '') => (await env.DB.prepare("SELECT id FROM players WHERE status = 'ok' AND id != ?").bind(not).all()).results.map(r => r.id);
 
 async function route(req, env, url, ip) {
@@ -154,7 +156,7 @@ async function route(req, env, url, ip) {
     if (b.action !== 'bomb') return json({ error: '없는 게임이에요' }, 400);
     const ids = await okIds(env);
     if (ids.length < 2) return json({ error: '두 명 이상 입장해야 시작할 수 있어요' }, 400);
-    const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: t, state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t + START_GRACE_MS, passes: 0 };
+    const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: crypto.getRandomValues(new Uint32Array(1))[0], /* 판 번호: 시작 시각을 쓰면 경과 시간이 드러난다 */ state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t + START_GRACE_MS, passes: 0 };
     await putGame(env, g); return json({ ok: true, game: pubGame(g) });
   }
   if (p === '/api/reset' || p === '/api/kick') {
