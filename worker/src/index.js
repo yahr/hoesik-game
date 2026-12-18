@@ -106,7 +106,7 @@ async function route(req, env, url, ip) {
     return o && o.size ? new Response(o.body, { headers: { 'Content-Type': o.httpMetadata?.contentType || 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
   }
   if (p === '/api/players' || p === '/api/state') { // state = 참가자 + 게임(회식장 화면이 1~2초마다 읽는다)
-    const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et FROM players ORDER BY at').all()).results;
+    const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et, cup FROM players ORDER BY at').all()).results;
     const players = rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null }));
     return json(p === '/api/players' ? players : { players, game: pubGame(await liveGame(env)) }, 200, { 'Cache-Control': 'no-store' });
   }
@@ -223,6 +223,7 @@ async function route(req, env, url, ip) {
     const unit = v => typeof v === 'number' && v >= 0 && v <= 1;
     if (unit(b.px) && unit(b.py)) await env.DB.prepare('UPDATE players SET px = ?, py = ?, mt = ? WHERE id = ?').bind(b.px, b.py, now(), id).run();
     if (FACES.includes(b.emote) || b.emote === 'dance' || b.emote === 'cheers') await env.DB.prepare('UPDATE players SET emote = ?, et = ? WHERE id = ?').bind(b.emote, now(), id).run();
+    if (typeof b.cup === 'boolean') await env.DB.prepare('UPDATE players SET cup = ? WHERE id = ?').bind(b.cup ? 1 : 0, id).run(); // 잔 들기(다시 누를 때까지)
     if (typeof b.msg === 'string') await env.DB.prepare('UPDATE players SET msg = ? WHERE id = ?').bind(cleanMsg(b.msg), id).run();
     return json({ ok: true });
   }
