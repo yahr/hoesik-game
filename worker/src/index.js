@@ -11,7 +11,7 @@ const DRINKS = ['beer', 'soju', 'somaek', 'cola', 'cider', 'water'];
 const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goofy', 'tipsy', 'shock', 'pout'];
 const BLOBS = ['logo', 'uniform', 'bg'];
 const BOMB_MS = [30_000, 60_000]; // 폭탄이 터지는 시간: 이 사이에서 무작위(서버만 안다)
-const START_GRACE_MS = 15_000;      // 첫 사람은 폰이 게임 시작을 알아챌 때까지(평소 10초 간격) 더 준다
+const START_GRACE_MS = [12_000, 18_000]; // 첫 사람은 폰이 게임 시작을 알아챌 때까지(평소 10초 간격) 더 준다. 무작위라 '남은 넘김 시간'으로 시작 시각을 거꾸로 못 구한다
 const HOLD_MS = 5_000;             // 한 사람이 들고 있을 수 있는 최대 시간. 이 안에 안 넘기면 그 자리에서 터진다
 
 const json = (d, status = 200, headers = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
@@ -156,7 +156,7 @@ async function route(req, env, url, ip) {
     if (b.action !== 'bomb') return json({ error: '없는 게임이에요' }, 400);
     const ids = await okIds(env);
     if (ids.length < 2) return json({ error: '두 명 이상 입장해야 시작할 수 있어요' }, 400);
-    const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: crypto.getRandomValues(new Uint32Array(1))[0], /* 판 번호: 시작 시각을 쓰면 경과 시간이 드러난다 */ state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t + START_GRACE_MS, passes: 0 };
+    const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: crypto.getRandomValues(new Uint32Array(1))[0], /* 판 번호: 시작 시각을 쓰면 경과 시간이 드러난다 */ state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t + START_GRACE_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (START_GRACE_MS[1] - START_GRACE_MS[0] + 1), passes: 0 };
     await putGame(env, g); return json({ ok: true, game: pubGame(g) });
   }
   if (p === '/api/reset' || p === '/api/kick') {
