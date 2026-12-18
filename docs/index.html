@@ -29,6 +29,8 @@
   #faceRow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px }
   #faceRow button { padding: 3px; border: 2px solid var(--line); border-radius: 10px; background: #120c20; cursor: pointer; min-width: 0 }
   #faceRow button:active { border-color: var(--amber) }
+  #faceRow .acts { grid-column: 1 / -1; display: flex; gap: 6px }
+  #faceRow .acts button { flex: 1; font: 16px 'Do Hyeon'; color: var(--ink); padding: 6px 0 }
   #faceRow canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated }
   #mePanel p { margin: 0 0 8px; font-size: 14px; color: var(--sub); text-align: center }
   #msgForm { display: flex; gap: 8px }
@@ -151,7 +153,7 @@
 
 <!-- 참가자 폰(보기 전용): 내 캐릭터 옮기기 · 한마디 -->
 <div id="mePanel" class="hide">
-  <p>바닥을 누르면 내 캐릭터가 그 자리로 가요 · 얼굴을 누르면 그 표정을 지어요</p>
+  <p>바닥을 누르면 그 자리로 가요 · 얼굴 · 춤 · 건배를 누르면 그대로 해요</p>
   <div id="faceRow"></div>
   <form id="msgForm"><input id="msgIn" maxlength="30" placeholder="한마디 남기기" autocomplete="off"><button>남기기</button></form>
 </div>
@@ -331,16 +333,16 @@ async function poll() {
     if (p.status === 'fail') continue; // 그리다 실패했거나 아직 못 올린 사람은 회식장에 세우지 않는다
     seen.add(p.id);
     let c = chars.get(p.id);
-    if (!c) { c = { id: p.id, x: rnd(80, area().r - 40), y: rnd(...FLOOR()), tx: 0, ty: 0, wait: rnd(0, 2), drop: 260, frames: null, v: 0, mt: 0, et: p.et || 0 /* 들어오기 전에 누른 표정은 다시 띄우지 않는다 */ }; c.tx = c.x; c.ty = c.y; chars.set(p.id, c); if (p.mt) ({ x: c.x, y: c.y } = floorXY(p.px, p.py)) }
+    if (!c) { c = { id: p.id, ...freeSpot(), tx: 0, ty: 0, wait: 0, drop: 260, frames: null, v: 0, mt: 0, et: p.et || 0 /* 들어오기 전에 누른 표정은 다시 띄우지 않는다 */ }; c.tx = c.x; c.ty = c.y; chars.set(p.id, c); if (p.mt) ({ x: c.x, y: c.y } = floorXY(p.px, p.py)) }
     c.nick = p.nick; c.status = p.status; c.drink = p.drink || 'beer';
     if (c.id !== ME || !c.msgLocal) c.msg = p.msg || '';
     if (c.id === ME && !c.msgShown) { c.msgShown = true; $('#msgIn').value = p.msg || '' } // 다시 열어도 내 한마디가 칸에 보이게
-    if (p.et && p.et > (c.et || 0)) { c.et = p.et; if (p.emote) { c.emote = p.emote; c.emoteT = 4; c.forced = true } } // 참가자가 누른 표정
+    if (p.et && p.et > (c.et || 0)) { c.et = p.et; act(c, p.emote) } // 참가자가 누른 표정 · 동작
     if (p.mt && p.mt > c.mt) { c.mt = p.mt; c.pinned = [p.px, p.py]; c.wait = 0 } // 참가자가 옮긴 자리: 그리로 걸어가 머문다
     if (p.status === 'ok' && p.v !== c.v) {
       c.v = p.v;
       const img = new Image(); img.src = `${API}/api/atlas/${p.id}?v=${p.v}`;
-      img.decode().then(() => { const first = !c.frames; c.frames = atlasFrames(img, p.sizes, p.cell); if (c.id === ME) faceButtons(c); if (first) { c.drop = 260; announce = { text: `${/님$/.test(p.nick) ? p.nick : p.nick + '님'} 입장!`, t: 0 }; c.emote = 'beam'; c.emoteT = 3 } }).catch(() => {});
+      img.decode().then(() => { const first = !c.frames; c.frames = atlasFrames(img, p.sizes, p.cell); if (c.id === ME) faceButtons(c); if (first) { c.drop = 260; announce = { text: `${/님$/.test(p.nick) ? p.nick : p.nick + '님'} 입장!`, t: 0 } } }).catch(() => {});
     }
   }
   for (const id of chars.keys()) if (!seen.has(id)) chars.delete(id);
@@ -368,6 +370,14 @@ function area() { const q = $('#qr').classList.contains('hide') ? 0 : ($('#qr').
 // 바닥 위 비율(0~1) ↔ 화면 좌표. 화면 크기가 달라도(큰 화면 · 폰) 같은 자리에 선다
 const FLOOR = () => [330, Math.max(380, Math.min(LH - 40, LH > 700 ? LH - 40 : 510))]; // 세로 폰은 바닥이 길다
 function floorXY(px, py) { const a = area(), [y0, y1] = FLOOR(); return { x: 50 + px * (a.r - 100), y: y0 + py * (y1 - y0) } }
+function freeSpot() { // 입장 자리: 후보 12곳 중 다른 캐릭터와 가장 떨어진 곳
+  let best = null, bd = -1;
+  for (let i = 0; i < 12; i++) {
+    const p = { x: rnd(80, area().r - 60), y: rnd(...FLOOR()) }, d = Math.min(1e9, ...[...chars.values()].map(c => Math.hypot(c.x - p.x, (c.y - p.y) * 2)));
+    if (d > bd) { bd = d; best = p }
+  }
+  return best;
+}
 function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r) }
 function drawRoom(cx) {
   if (bgImg) { // 회식 장소 도트 배경: 화면을 꽉 채운다(가운데 기준)
@@ -483,18 +493,11 @@ function update(dt) {
     if (c.wait > 0) { c.wait -= dt; continue }
     const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy);
     if (d < 2 && c.pinned) { c.face = 's'; c.wait = rnd(2, 5); continue } // 옮긴 자리에서는 돌아다니지 않는다
-    if (d < 2) { c.face = Math.random() < .25 ? ['se', 'sw', 's'][Math.floor(Math.random() * 3)] : 's'; c.wait = rnd(2, 6); c.tx = rnd(50, a.r - 50); c.ty = rnd(...FLOOR()); if (Math.abs(c.tx - c.x) > 220) c.tx = c.x + Math.sign(c.tx - c.x) * 220 }
+    if (d < 2) { c.face = 's'; c.tx = c.x; c.ty = c.y; continue } // 평소엔 기본 자세로 제자리
     else { const sp = 34 * dt / d; c.x += dx * Math.min(1, sp); c.y += dy * Math.min(1, sp) }
     c.x = Math.min(c.x, a.r - 30);
   }
   cheersT -= dt;
-}
-let emoteClock = 0;
-function randomEmotes(dt) {
-  if ((emoteClock -= dt) > 0) return; emoteClock = rnd(0.8, 1.8);
-  const ready = [...chars.values()].filter(c => c.frames && !(c.emoteT > 0) && !c.msg); if (!ready.length) return;
-  const c = ready[Math.floor(Math.random() * ready.length)];
-  if (Math.random() < 0.2) { c.solo = 2.2; c.soloPose = Math.random() < .5 ? 'dance' : c.drink } else { c.emote = FACES[Math.floor(Math.random() * FACES.length)]; c.emoteT = 2.6; c.forced = false }
 }
 function drawText() {
   if (cheersT > 0) bigText('짠! 🍻', 1 - cheersT / 3);
@@ -525,6 +528,11 @@ cv.addEventListener('click', async e => {
   const r = await post('/api/kick', { pin, id: hit.id });
   if (r.ok) chars.delete(hit.id); else alert(r.error || '내보내지 못했어요');
 });
+// 참가자 지시: 표정은 말풍선으로 4초, 춤 · 건배(내 잔)는 3초 동안 그 자세
+function act(c, k) {
+  if (k === 'dance' || k === 'cheers') { c.solo = 3; c.soloPose = k === 'dance' ? 'dance' : c.drink }
+  else if (k) { c.emote = k; c.emoteT = 4; c.forced = true }
+}
 // 폰: 내 표정 단추(내 캐릭터 그림으로)
 function faceButtons(c) {
   $('#faceRow').innerHTML = '';
@@ -532,9 +540,16 @@ function faceButtons(c) {
     const f = c.frames[k], b = document.createElement('button'), cv2 = document.createElement('canvas'), s = Math.max(f.w, f.h);
     cv2.width = cv2.height = s; const g2 = cv2.getContext('2d'); g2.imageSmoothingEnabled = false; g2.drawImage(f.img, f.sx, f.sy, f.w, f.h, (s - f.w) / 2, (s - f.h) / 2, f.w, f.h);
     b.append(cv2); b.setAttribute('aria-label', k);
-    b.onclick = () => { c.emote = k; c.emoteT = 4; c.forced = true; c.et = Date.now() * 10; meApi({ emote: k }) };
+    b.onclick = () => { act(c, k); c.et = Date.now() * 10; meApi({ emote: k }) };
     $('#faceRow').append(b);
   }
+  const row = document.createElement('div'); row.className = 'acts';
+  for (const [k, t] of [['dance', '💃 춤추기'], ['cheers', '🍻 건배']]) {
+    const b = document.createElement('button'); b.textContent = t;
+    b.onclick = () => { act(c, k); c.et = Date.now() * 10; meApi({ emote: k }) };
+    row.append(b);
+  }
+  $('#faceRow').append(row);
   fit();
 }
 $('#msgForm').onsubmit = async e => {
@@ -556,7 +571,7 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
   if (announce) announce.t += dt;
-  update(dt); randomEmotes(dt);
+  update(dt); // 자동 표정 · 춤 없음: 참가자 · 마스터가 지시할 때만
   const a = area();
   g.clearRect(0, 0, LW, LH);
   camera(dt); g.save(); g.translate(cam.x, cam.y); g.scale(cam.k, cam.k);

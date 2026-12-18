@@ -222,7 +222,7 @@ async function route(req, env, url, ip) {
     if (await limited(env, 'me:' + id, 40, 60_000)) return json({ error: '조금 천천히 해 주세요' }, 429);
     const unit = v => typeof v === 'number' && v >= 0 && v <= 1;
     if (unit(b.px) && unit(b.py)) await env.DB.prepare('UPDATE players SET px = ?, py = ?, mt = ? WHERE id = ?').bind(b.px, b.py, now(), id).run();
-    if (FACES.includes(b.emote)) await env.DB.prepare('UPDATE players SET emote = ?, et = ? WHERE id = ?').bind(b.emote, now(), id).run();
+    if (FACES.includes(b.emote) || b.emote === 'dance' || b.emote === 'cheers') await env.DB.prepare('UPDATE players SET emote = ?, et = ? WHERE id = ?').bind(b.emote, now(), id).run();
     if (typeof b.msg === 'string') await env.DB.prepare('UPDATE players SET msg = ? WHERE id = ?').bind(cleanMsg(b.msg), id).run();
     return json({ ok: true });
   }
