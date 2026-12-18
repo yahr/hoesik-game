@@ -23,7 +23,9 @@
   /* 아래 도구 */
   #tools { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; z-index: 9 } /* 수배 전단(z 8) 위: 전단이 떠도 '내리기'를 누를 수 있게 */
   #tools a { text-decoration: none }
-  body.view #tools { top: 12px; bottom: auto }
+  body.view #tools { top: 12px; bottom: auto; right: 130px } /* 오른쪽 위 언어 선택에 가리지 않게, 넘치면 두 줄 */
+  body.view #tools button, body.view #tools a { font-size: 16px; padding: 8px 12px }
+  body.folded #mePanel { display: none } /* 참가자: 조작 영역 닫기 */
   #mePanel { position: fixed; left: 12px; right: 12px; bottom: 12px; background: #1d1430ee; border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px 12px }
   body.view.land #mePanel { left: auto; top: 12px; width: 250px; overflow-y: auto } /* 가로 화면: 오른쪽 칸 */
   #mePanel .ctl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 8px }
@@ -203,6 +205,8 @@
   <button class="sub" id="qrBtn">QR 숨기기</button>
   <button class="sub" id="setupBtn">⚙ 회식 설정</button>
   <a class="sub hide" id="backBtn" href="join.html">← 내 캐릭터</a>
+  <button class="sub hide" id="panelBtn" type="button"></button>
+  <button class="sub hide" id="wideBtn" type="button"></button>
 </div>
 
 <!-- 참가자 폰(보기 전용): 내 캐릭터 옮기기 · 한마디 -->
@@ -311,7 +315,7 @@ const myself = (() => { try { const m = JSON.parse(localStorage.getItem('hoesik-
 if (VIEW) {
   for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn', 'bombBtn', 'nunchiBtn', 'raceBtn', 'voteBtn', 'awardBtn', 'snapBtn', 'tlBtn']) $('#' + id).classList.add('hide');
   $('#backBtn').classList.remove('hide'); document.body.classList.add('view'); pin = '';
-  if (myself) $('#mePanel').classList.remove('hide');
+  if (myself) { $('#mePanel').classList.remove('hide'); $('#panelBtn').classList.remove('hide') }
 }
 const meApi = b => fetch(API + '/api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: myself.id, token: myself.token, ...b }) }).then(r => r.ok);
 
@@ -437,18 +441,27 @@ function apply(st) { // 폴링 응답과 실시간 알림이 같은 모양으로
 
 /* ---------- 회식장 그리기 ---------- */
 const cv = $('#stage'), g = cv.getContext('2d');
-let S = 1, LW = 960, LH = 540, T = 0, cheersT = 0;
+let S = 1, LW = 960, LH = 540, T = 0, cheersT = 0, wide = VIEW && localStorage.getItem('hoesik-wide') === '1';
 function fit() {
   // 폰(보기 전용)은 아래 한마디 칸만큼 비우고, 세로 화면이면 좁고 긴 회식장(논리 폭 430)으로 그려 캐릭터를 크게 보인다
   // 가로 화면(폰 가로 · 태블릿 · PC)이면 칸을 오른쪽에, 세로면 아래에 둔다
-  const land = innerWidth > innerHeight, side = VIEW && !$('#mePanel').classList.contains('hide');
+  const land = innerWidth > innerHeight, side = VIEW && !$('#mePanel').classList.contains('hide') && !document.body.classList.contains('folded');
   document.body.classList.toggle('land', land);
   const dpr = devicePixelRatio || 1, vw = innerWidth - (side && land ? 274 : 0), vh = innerHeight - (side && !land ? $('#mePanel').offsetHeight + 24 : 0);
   cv.style.width = vw + 'px'; cv.style.height = vh + 'px'; cv.width = vw * dpr; cv.height = vh * dpr;
-  S = VIEW && vw < vh ? vw / 430 : Math.min(vh / 540, vw / 760); LW = vw / S; LH = vh / S;
+  // 전체 보기(wide)면 폰도 큰 화면과 같은 배치로 작게 그린다
+  S = VIEW && vw < vh && !wide ? vw / 430 : Math.min(vh / 540, vw / 760); LW = vw / S; LH = vh / S;
   g.setTransform(S * dpr, 0, 0, S * dpr, 0, 0);
 }
 addEventListener('resize', fit); fit();
+// 참가자: 조작 영역(방향키 · 표정 · 한마디) 보이기 · 닫기. 이 폰에 기억해 둔다
+const fold = on => { document.body.classList.toggle('folded', on); $('#panelBtn').textContent = on ? '🎮 열기' : '🎮 닫기'; localStorage.setItem('hoesik-fold', on ? '1' : ''); fit() };
+$('#panelBtn').onclick = () => fold(!document.body.classList.contains('folded'));
+fold(VIEW && localStorage.getItem('hoesik-fold') === '1');
+// 참가자: 전체 보기(줌아웃) ↔ 크게 보기
+const wideSet = on => { wide = on; $('#wideBtn').textContent = on ? '🔍 크게' : '🔍 전체'; localStorage.setItem('hoesik-wide', on ? '1' : ''); fit() };
+$('#wideBtn').onclick = () => wideSet(!wide);
+if (VIEW) { $('#wideBtn').classList.remove('hide'); wideSet(wide) }
 const WALL = 250;
 function area() { const q = $('#qr').classList.contains('hide') ? 0 : ($('#qr').offsetWidth + 30) / S; return { r: LW - q, cx: (LW - q) / 2 } }
 
@@ -676,7 +689,7 @@ document.addEventListener('keydown', e => { if (e.key === ' ' && $('#pinModal').
 // 폰에서 내가 폭탄을 들고 있으면 내 캐릭터 쪽으로 확대(얼굴 그림 아래로 몸과 폭탄이 보이게), 아니면 전체
 const cam = { k: 1, x: 0, y: 0 };
 function camera(dt) {
-  const me = chars.get(ME), on = VIEW && G.state === 'run' && G.holder === ME && me;
+  const me = chars.get(ME), on = VIEW && !wide && G.state === 'run' && G.holder === ME && me; // 전체 보기면 확대하지 않는다
   const k = on ? 2.6 : 1, x = on ? LW / 2 - me.x * k : 0, y = on ? LH * 0.82 - me.y * k : 0, e = Math.min(1, dt * 6);
   cam.k += (k - cam.k) * e; cam.x += (x - cam.x) * e; cam.y += (y - cam.y) * e;
 }
