@@ -54,6 +54,9 @@
   /* 비밀번호 · 설정 */
   .modal { position: fixed; inset: 0; background: #0d0818e6; display: flex; padding: 16px; z-index: 10; overflow-y: auto }
   .modal > .box { margin: auto }
+  .who button { display: block; width: 100%; font: 20px 'Do Hyeon'; padding: 12px; margin-top: 8px; border-radius: 12px; border: 2px solid var(--line); background: #120c20; color: var(--ink); cursor: pointer }
+  .who button:disabled { opacity: .6; cursor: default }
+  .who #whoKick { color: #ff8a8a }
   #voteModal .vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 12px }
   #voteModal .vs b { font: 22px 'Do Hyeon'; color: var(--amber) }
   #voteModal input { width: 100%; min-width: 0; font: 20px 'Do Hyeon'; padding: 12px; border-radius: 12px; border: 2px solid var(--line); background: #120c20; color: var(--ink); text-align: center }
@@ -232,6 +235,16 @@
 <div id="wanted" class="hide"></div>
 
 <!-- 마스터 비밀번호 -->
+<div class="modal hide" id="whoModal">
+  <div class="box who">
+    <h2 id="whoName"></h2>
+    <p class="lead">이 사람을 어떻게 할까요?</p>
+    <button type="button" id="whoSkip"></button>
+    <button type="button" id="whoHost">👑 마스터로 정하기</button>
+    <button type="button" id="whoKick">🚪 회식장에서 내보내기</button>
+    <button type="button" class="sub" id="whoCancel">닫기</button>
+  </div>
+</div>
 <div class="modal hide" id="voteModal">
   <div class="box">
     <h2 id="vmTitle">⚖️ 밸런스 질문</h2>
@@ -393,10 +406,10 @@ async function poll() {
   const st = await fetch(API + '/api/state').then(r => r.json()).catch(() => null);
   if (st) apply(st);
 }
-let lastNow = 0, HOST = '';
+let lastNow = 0, HOST = '', SKIP = [];
 function apply(st) { // 폴링 응답과 실시간 알림이 같은 모양으로 들어온다
   if (st.game?.now < lastNow) return; lastNow = st.game?.now || lastNow; // 늦게 도착한 옛 응답은 버린다
-  const list = st.players; HOST = st.host || '';
+  const list = st.players; HOST = st.host || ''; SKIP = st.skip || [];
   const seen = new Set();
   for (const p of list) {
     if (p.status === 'fail') continue; // 그리다 실패했거나 아직 못 올린 사람은 회식장에 세우지 않는다
@@ -535,7 +548,7 @@ function drawChar(c) {
   }
   // 이름표
   g.font = `14px 'Do Hyeon'`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const mine = c.id === ME, loser = G.state === 'boom' && losersOf(G).includes(c.id), tag = loser ? '🚨 벌칙자 ' + c.nick : G.state === 'win' && G.winners?.includes(c.id) ? '🏆 ' + c.nick : c.id === HOST ? '👑 ' + c.nick : c.nick, nw = g.measureText(tag).width + 14;
+  const mine = c.id === ME, loser = G.state === 'boom' && losersOf(G).includes(c.id), tag = loser ? '🚨 벌칙자 ' + c.nick : G.state === 'win' && G.winners?.includes(c.id) ? '🏆 ' + c.nick : c.id === HOST ? '👑 ' + c.nick : SKIP.includes(c.id) ? '🙅 ' + c.nick : c.nick, nw = g.measureText(tag).width + 14;
   g.fillStyle = loser ? (Math.floor(T * 5) % 2 ? '#ff2a2a' : '#ffcf4a') : mine ? '#ffcf4a' : '#1d1430cc'; rr(c.x - nw / 2, c.y + 6, nw, 20, 6); g.fill();
   g.fillStyle = loser ? '#000' : mine ? '#2b1a00' : '#fff7e8'; g.fillText(tag, c.x, c.y + 16.5);
   // 표정 말풍선
@@ -597,14 +610,20 @@ cv.addEventListener('click', async e => {
   if (VIEW) return; // 폰은 방향키로 움직인다
   const x = e.clientX / S, y = e.clientY / S;
   const hit = [...chars.values()].sort((p, q) => q.y - p.y).find(c => Math.abs(c.x - x) < 26 && y < c.y + 26 && y > c.y - 110);
-  if (!hit) return;
-  if (hit.id !== HOST && confirm(`${hit.nick} 캐릭터를 👑 마스터로 정할까요?\n(이름이 '마스터'로 바뀌고 게임에서 빠져요. 취소하면 내보내기를 물어요)`)) {
-    const r = await post('/api/host', { pin, id: hit.id }); if (r.ok) { HOST = hit.id; hit.nick = '마스터' } else alert(r.error || '정하지 못했어요'); return;
-  }
-  if (!confirm(`${hit.nick} 캐릭터를 회식장에서 내보낼까요?`)) return;
-  const r = await post('/api/kick', { pin, id: hit.id });
-  if (r.ok) chars.delete(hit.id); else alert(r.error || '내보내지 못했어요');
+  if (hit) whoMenu(hit);
 });
+function whoMenu(c) { // 마스터: 캐릭터를 누르면 고르는 창
+  const m = $('#whoModal'), skip = SKIP.includes(c.id), host = c.id === HOST;
+  $('#whoName').textContent = c.nick; m.classList.remove('hide');
+  $('#whoHost').classList.toggle('hide', host);
+  $('#whoSkip').textContent = host ? '👑 마스터는 게임에서 빠져 있어요' : skip ? '🎮 게임에 다시 넣기' : '🙅 게임에서 빼기';
+  $('#whoSkip').disabled = host;
+  const done = () => m.classList.add('hide');
+  $('#whoHost').onclick = async () => { if (!confirm(`${c.nick} 캐릭터를 👑 마스터로 정할까요?\n이름이 '마스터'로 바뀌고 게임에서 빠져요`)) return; const r = await post('/api/host', { pin, id: c.id }); if (r.ok) { HOST = c.id; c.nick = '마스터' } else alert(r.error || '정하지 못했어요'); done() };
+  $('#whoSkip').onclick = async () => { const r = await post('/api/skip', { pin, id: c.id, on: !skip }); if (r.ok) SKIP = r.skip; else alert(r.error || '바꾸지 못했어요'); done() };
+  $('#whoKick').onclick = async () => { if (!confirm(`${c.nick} 캐릭터를 회식장에서 내보낼까요?`)) return; const r = await post('/api/kick', { pin, id: c.id }); if (r.ok) chars.delete(c.id); else alert(r.error || '내보내지 못했어요'); done() };
+  $('#whoCancel').onclick = done;
+}
 // 참가자 지시: 표정은 말풍선으로 4초, 춤 · 건배(내 잔)는 3초 동안 그 자세
 function act(c, k) {
   if (k === 'dance' || k === 'cheers') { c.solo = 3; c.soloPose = k === 'dance' ? 'dance' : c.drink }
