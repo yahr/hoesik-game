@@ -17,7 +17,8 @@ export const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goo
 /** 화면 이동 방향(dx, dy; y 는 아래가 +) → 8방향 칸. 아래로 걸으면 정면, 위로 걸으면 뒷모습 */
 export function dirFrame(dx, dy) { return ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'][((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8] }
 
-const isMag = (r, g, b) => Math.min(r, b) - g > 90 && Math.abs(r - b) < 90;
+// ponytail: AI 가 순수 마젠타 대신 진한 자홍(165~195, 68~90, 140~155)으로 칠할 때가 있어 비율로 잡는다. 보라 · 분홍 옷은 덩어리 찾기에서 배경으로 보일 수 있음
+const isMag = (r, g, b) => { const m = Math.min(r, b); return m > 60 && g < m * 0.62 && Math.abs(r - b) < 90 }; // 초록이 빨강 · 파랑보다 확실히 낮으면 자홍
 // ponytail: 진한 보라 칸 선(약 90,0,90)도 바탕으로 본다. 옷이 아주 진한 자주색이면 같이 지워질 수 있다
 const isBg = (r, g, b) => isMag(r, g, b) || (r - g > 45 && b - g > 45 && Math.abs(r - b) < 50 && g < 70);
 const isPure = (r, g, b) => r >= 200 && b >= 200 && g <= 70;
