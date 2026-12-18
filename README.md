@@ -34,6 +34,8 @@ cd worker && npx wrangler deploy
 | `worker/src/index.js` | API(Cloudflare Worker). D1에 참가자 · 설정, R2에 캐릭터 atlas · 로고 · 유니폼 · 배경 |
 | `shared/prompts.mjs` | AI 그림 프롬프트(캐릭터 시트 · 장소 배경) |
 | `tools/check-sheet.mjs` | 시트 자르기 점검 |
+| `tools/check-html.mjs` | 화면 스크립트 문법 점검(배포 전에) |
+| `tools/make-drinks.mjs` | 잔 6가지 그림(`docs/drinks.png`)을 한 번 만들 때 |
 
 ## 비용 · 보안
 
