@@ -90,6 +90,22 @@
     background: linear-gradient(#fff8d6, #ffcf4a); box-shadow: 0 8px 0 #a86a00, 0 0 40px #ffcf4a99; animation: pulse .6s infinite alternate }
   #passBtn:active { transform: translateY(6px); box-shadow: 0 2px 0 #a86a00 }
   @keyframes pulse { to { transform: scale(1.07) } }
+  /* 눈치 · 달리기 · 밸런스: 참가자 폰 */
+  #playMe { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 24px 18px;
+    background: #0d0818e0; color: #fff; word-break: keep-all; animation: holdIn .3s both }
+  #playMe h2 { font: clamp(30px, 8vw, 48px)/1.15 'Do Hyeon' }
+  #playMe p { font: clamp(16px, 4.5vw, 22px)/1.4 'Do Hyeon'; color: #ffe1a8 }
+  #playMe .big { font: clamp(90px, 30vw, 160px)/1 'Do Hyeon'; color: #ffcf4a; text-shadow: 0 6px 0 #000a }
+  #playMe .play { font: clamp(40px, 13vw, 72px) 'Do Hyeon'; border: 0; border-radius: 26px; padding: 18px 48px; color: #5a1a00; cursor: pointer;
+    background: linear-gradient(#fff8d6, #ffcf4a); box-shadow: 0 8px 0 #a86a00; touch-action: manipulation; user-select: none; -webkit-user-select: none }
+  #playMe .play:active { transform: translateY(6px); box-shadow: 0 2px 0 #a86a00 }
+  #playMe .play:disabled { opacity: .5 }
+  #playMe .run { width: 100%; padding: 44px 0; font-size: clamp(48px, 15vw, 84px) }
+  #playMe .bar { width: 100%; height: 26px; border-radius: 999px; background: #ffffff22; overflow: hidden }
+  #playMe .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7ad7ff, #9bff8a); transition: width .1s }
+  #playMe .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100% }
+  #playMe .two .play { padding: 30px 8px; font-size: clamp(22px, 7vw, 36px); background: #2a1d44; color: #fff; box-shadow: 0 8px 0 #120a22; border: 3px solid #5a4a7a }
+  #playMe .two .play.on { background: linear-gradient(#fff8d6, #ffcf4a); color: #5a1a00; border-color: #ffcf4a; box-shadow: 0 8px 0 #a86a00 }
   /* 터진 사람 폰 */
   #boomMe { position: fixed; inset: 0; z-index: 9; overflow: hidden; display: grid; place-items: center; text-align: center; padding: 20px; background: #2a0610; animation: boomBg 1.4s ease-out both, strobe .38s 1.4s infinite alternate }
   @keyframes strobe { from { background: #d0101e } to { background: #ffb000 } } /* 벌칙자 폰은 계속 번쩍인다: 멀리서도 누군지 보이게 */
@@ -121,6 +137,11 @@
   .poster .pin { position: absolute; top: 8px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a8a, #b3121f) }
   .poster h1 { font: clamp(40px, 9vh, 72px)/1 'Do Hyeon'; letter-spacing: .12em; color: #5a2a10; margin-top: 10px; text-shadow: 2px 2px 0 #c9a46a }
   .poster .sub { font-size: clamp(13px, 2.2vh, 17px); letter-spacing: .3em; border-top: 3px double #5a2a10; border-bottom: 3px double #5a2a10; padding: 2px 0; margin: 4px 0 8px }
+  .poster .faces { display: flex; justify-content: center; gap: 6px }
+  .poster .faces canvas { margin: 0; min-width: 0; flex: 0 1 min(62%, 26vh); width: auto }
+  .poster .wave { font-size: clamp(16px, 2.8vh, 22px); color: #fff; background: #1d4f9a; display: inline-block; padding: 2px 14px; border-radius: 999px; margin-bottom: 6px }
+  .poster .order { font: clamp(12px, 2vh, 15px)/1.5 'Gowun Dodum', sans-serif; margin-top: 4px }
+  .poster .order b { color: #a3261b }
   .poster canvas { width: min(62%, 26vh); aspect-ratio: 1; image-rendering: pixelated; display: block; margin: 0 auto; background: #e6cd96; border: 4px solid #5a2a10; filter: sepia(.35) contrast(1.05) }
   .poster .name { font-size: clamp(28px, 5.5vh, 42px); margin-top: 6px }
   .poster .bounty { font-size: clamp(18px, 3.4vh, 26px); color: #a3261b }
@@ -148,6 +169,9 @@
 <div id="tools">
   <button id="cheersBtn">🍻 다 같이 건배</button>
   <button id="bombBtn">💣 폭탄 게임</button>
+  <button id="nunchiBtn">🙊 눈치 게임</button>
+  <button id="raceBtn">👟 달리기</button>
+  <button id="voteBtn">⚖️ 밸런스 게임</button>
   <button class="sub" id="qrBtn">QR 숨기기</button>
   <button class="sub" id="setupBtn">⚙ 회식 설정</button>
   <a class="sub hide" id="backBtn" href="join.html">← 내 캐릭터</a>
@@ -175,6 +199,7 @@
   <p><span id="holdLeft" class="left">5</span>초 안에 넘겨요! 안 넘기면 그 자리에서 터져요</p>
   <button id="passBtn">넘기기 💨</button>
 </div>
+<div id="playMe" class="hide"></div>
 <div id="boomMe" class="hide"></div>
 <div id="wanted" class="hide"></div>
 
@@ -233,7 +258,7 @@ let pin = sessionStorage.getItem('hoesik-pin') || '';
 const Q = new URLSearchParams(location.search), VIEW = Q.has('view'), ME = Q.get('me');
 const myself = (() => { try { const m = JSON.parse(localStorage.getItem('hoesik-me')); return m?.id === ME ? m : null } catch { return null } })();
 if (VIEW) {
-  for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn', 'bombBtn']) $('#' + id).classList.add('hide');
+  for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn', 'bombBtn', 'nunchiBtn', 'raceBtn', 'voteBtn']) $('#' + id).classList.add('hide');
   $('#backBtn').classList.remove('hide'); document.body.classList.add('view'); pin = '';
   if (myself) $('#mePanel').classList.remove('hide');
 }
@@ -346,6 +371,7 @@ function apply(st) { // 폴링 응답과 실시간 알림이 같은 모양으로
     if (p.et && p.et > (c.et || 0)) { c.et = p.et; act(c, p.emote) } // 참가자가 누른 표정 · 동작
     if (!(c.cupAt > Date.now() - 4000)) c.cup = !!p.cup; // 잔 들기(내가 방금 누른 건 서버 값이 올 때까지 덮지 않는다)
     if (c.id === ME) cupLabel(c);
+    if (!(c.gAt > Date.now() - 4000)) { c.gid = p.gid; c.gv = p.gv; c.gt = p.gt } // 게임 값(내가 방금 고른 건 서버 값이 올 때까지 덮지 않는다)
     if (p.mt && p.mt > c.mt) { c.mt = p.mt; c.pinned = [p.px, p.py]; c.wait = 0 } // 참가자가 옮긴 자리: 그리로 걸어가 머문다
     if (p.status === 'ok' && p.v !== c.v) {
       c.v = p.v;
@@ -471,7 +497,7 @@ function drawChar(c) {
   }
   // 이름표
   g.font = `14px 'Do Hyeon'`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const mine = c.id === ME, loser = G.state === 'boom' && c.id === G.loser, tag = loser ? '🚨 벌칙자 ' + c.nick : c.nick, nw = g.measureText(tag).width + 14;
+  const mine = c.id === ME, loser = G.state === 'boom' && losersOf(G).includes(c.id), tag = loser ? '🚨 벌칙자 ' + c.nick : c.nick, nw = g.measureText(tag).width + 14;
   g.fillStyle = loser ? (Math.floor(T * 5) % 2 ? '#ff2a2a' : '#ffcf4a') : mine ? '#ffcf4a' : '#1d1430cc'; rr(c.x - nw / 2, c.y + 6, nw, 20, 6); g.fill();
   g.fillStyle = loser ? '#000' : mine ? '#2b1a00' : '#fff7e8'; g.fillText(tag, c.x, c.y + 16.5);
   // 표정 말풍선
@@ -501,6 +527,8 @@ function update(dt) {
   for (const c of chars.values()) {
     if (c.drop > 0) c.drop = Math.max(0, c.drop - dt * 600);
     c.emoteT = (c.emoteT || 0) - dt; c.solo = (c.solo || 0) - dt;
+    const gp = gameSpot(c); // 달리기 · 밸런스 중엔 게임 자리로(빨리) 간다
+    if (gp) { c.tx = gp.x; c.ty = gp.y; c.wait = 0; const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy); if (d >= 2) { const sp = (G.type === 'race' ? 260 : 110) * dt / d; c.x += dx * Math.min(1, sp); c.y += dy * Math.min(1, sp) } continue }
     if (c.pinned) ({ x: c.tx, y: c.ty } = floorXY(...c.pinned));
     if (c.wait > 0) { c.wait -= dt; continue }
     const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy);
@@ -511,7 +539,10 @@ function update(dt) {
   }
   cheersT -= dt;
 }
+let startedId = 0;
 function drawText() {
+  if (G.state === 'run' && G.goAt > Date.now()) return bigText(String(Math.ceil((G.goAt - Date.now()) / 1000)), .5); // 3 · 2 · 1
+  if (G.state === 'run' && G.type !== 'bomb' && startedId !== G.id) { startedId = G.id; if (Date.now() - G.goAt < 1500) { announce = { text: '시작!', t: 0 }; sfx('tick') } }
   if (cheersT > 0) bigText('짠! 🍻', 1 - cheersT / 3);
   else if (announce && announce.t < 3) bigText(announce.text, announce.t / 3);
   if (!chars.size) { g.font = `28px 'Do Hyeon'`; g.textAlign = 'center'; g.fillStyle = '#fff7e8aa'; g.fillText('QR을 찍으면 여기에 캐릭터가 들어와요', area().cx, 400) }
@@ -588,7 +619,7 @@ function loop(now) {
   const a = area();
   g.clearRect(0, 0, LW, LH);
   camera(dt); g.save(); g.translate(cam.x, cam.y); g.scale(cam.k, cam.k);
-  drawRoom(a.cx);
+  drawRoom(a.cx); drawGameFloor();
   [...chars.values()].sort((p, q) => p.y - q.y).forEach(drawChar);
   drawBombFx(dt); g.restore();
   drawText();
@@ -620,20 +651,37 @@ function sfx(kind) { // 소리: 째깍(tick) · 슝(pass) · 펑(boom). 화면�
 }
 function onGame(n) {
   if (!n) return;
-  n.dl = Date.now() + (n.left || 0); // 지금 든 사람이 넘겨야 하는 때(이 폰 시계 기준)
+  n.dl = Date.now() + (n.left || 0); // 폭탄: 지금 든 사람이 넘겨야 하는 때 · 달리기 · 밸런스: 끝나는 때(이 폰 시계 기준)
+  n.goAt = Date.now() + (n.wait || 0); // 눈치 · 달리기 · 밸런스: 3 · 2 · 1 뒤 시작
   const was = G; G = n;
   const fresh = n.id !== was.id;
+  if (fresh) { raceTaps = raceSent = 0; playKey = '' }
+  if (n.type === 'nunchi' && !fresh && (n.said?.length || 0) > (was.said?.length || 0)) { // 누가 외쳤다
+    const s = n.said.at(-1), who = s.ids.map(id => chars.get(id)).filter(Boolean);
+    announce = { text: `${who.map(c => c.nick).join(' · ')} ${s.n}!`, t: 0 }; sfx('pass');
+    for (const c of who) act(c, 'beam');
+  }
   if (n.state === 'run' && (fresh || was.state !== 'run')) { boomFx = null; $('#wanted').classList.add('hide'); $('#boomMe').classList.add('hide') }
   if (n.state === 'run' && !fresh && was.holder && n.holder !== was.holder) { flight = { from: was.holder, to: n.holder, t: 0 }; sfx('pass') }
   if (n.state === 'run' && n.holder === ME && (fresh || was.holder !== ME)) navigator.vibrate?.([80, 40, 80]);
   if (n.state === 'run' && fresh) sessionStorage.setItem('hoesik-game', String(n.id)); // 이 판은 이미 회식장에 와 있다
   if (n.state === 'boom' && (fresh || was.state !== 'boom')) explode(n);
-  if (n.state === 'off') { boomFx = null; flight = null; for (const id of ['wanted', 'boomMe']) $('#' + id).classList.add('hide') }
+  if (n.state === 'off') { boomFx = null; flight = null; clearTimeout(waveTimer); for (const id of ['wanted', 'boomMe', 'playMe']) $('#' + id).classList.add('hide') }
   renderGame();
 }
 function renderGame() {
   const run = G.state === 'run', holder = chars.get(G.holder);
   $('#gameBar').classList.toggle('hide', !run);
+  for (const id of ['nunchiBtn', 'raceBtn', 'voteBtn']) $('#' + id).classList.toggle('hide', VIEW || G.state !== 'off');
+  if (run && G.type !== 'bomb') {
+    $('#gameBar').innerHTML = gameBarText();
+    const shown = renderPlay();
+    document.body.classList.toggle('holding', shown); document.body.classList.toggle('boomed', false);
+    $('#bombMe').classList.add('hide');
+    $('#bombBtn').textContent = '⏹ 게임 멈추기';
+    return;
+  }
+  renderPlay();
   if (run) {
     // 터지는 때를 짐작할 수 있는 것(경과 시간 · 남은 초)은 보이지 않는다: 누가 들었는지와 넘긴 횟수만
     $('#gameBar').innerHTML = `💣 <b>${esc(nim(holder?.nick || '누군가'))}</b>${G.holder === ME ? '(나!)' : ''} 손에 폭탄이! · ${G.passes}번 넘김`;
@@ -646,10 +694,11 @@ function renderGame() {
   if (!holding) el.classList.add('hide');
   document.body.classList.toggle('holding', holding); document.body.classList.toggle('boomed', VIEW && G.state === 'boom');
   const b = $('#bombBtn');
-  b.textContent = run ? '⏹ 폭탄 게임 멈추기' : G.state === 'boom' ? '🧹 수배 전단 내리기' : '💣 폭탄 게임';
+  b.textContent = run ? '⏹ 게임 멈추기' : G.state === 'boom' ? '🧹 결과 내리기' : '💣 폭탄 게임';
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 setInterval(() => { if (G.state === 'run') renderGame() }, 1000); // 1초마다 째깍 소리는 없앴다(세면 경과 시간을 알 수 있어서)
+setInterval(() => { if (G.state === 'run' && G.type !== 'bomb') renderPlay() }, 150); // 3 · 2 · 1, 남은 초, 달리기 막대
 setInterval(() => { // 폭탄 든 사람: 남은 초(5→0)
   if (G.state !== 'run' || G.holder !== ME) return;
   const left = Math.max(0, Math.ceil((G.dl - Date.now()) / 1000)), el = $('#holdLeft');
@@ -659,7 +708,7 @@ setInterval(() => { // 폭탄 든 사람: 남은 초(5→0)
 $('#bombBtn').onclick = async () => {
   sfx('tick');
   const action = G.state === 'off' ? 'bomb' : 'stop';
-  if (action === 'stop' && G.state === 'run' && !confirm('폭탄 게임을 멈출까요?')) return;
+  if (action === 'stop' && G.state === 'run' && !confirm('게임을 멈출까요?')) return;
   const r = await post('/api/game', { pin, action });
   if (!r.ok) return alert(r.error || '게임을 시작하지 못했어요');
   onGame({ ...r.game, now: r.game.now || Date.now() });
@@ -673,13 +722,18 @@ $('#passBtn').onclick = async () => {
 
 // 터짐: 큰 화면은 캔버스 폭발 → 수배 전단, 터진 사람 폰은 폭발 연출, 나머지 폰은 수배 전단
 function explode(n) {
-  const c = chars.get(n.loser); flight = null;
-  sfx('boom'); navigator.vibrate?.(n.loser === ME ? [400, 100, 400, 100, 600] : 200);
+  const L = losersOf(n), cs = L.map(id => chars.get(id)).filter(Boolean), c = cs[0], mine = L.includes(ME) && !!myself; flight = null;
+  if (!L.length) { announce = { text: '무승부! 다 같이 건배 🍻', t: 0 }; cheersT = 3; return } // 밸런스 게임 동점 · 모두 고름
+  sfx('boom'); navigator.vibrate?.(mine ? [400, 100, 400, 100, 600] : 200);
   document.body.classList.remove('quake'); void document.body.offsetWidth; document.body.classList.add('quake');
-  if (c) { const h = headOf(c); boomFx = { x: h.x, y: h.y + 30, t: 0, parts: Array.from({ length: 70 }, () => ({ a: rnd(0, 7), v: rnd(120, 520), s: rnd(3, 9), c: ['#ffd84a', '#ff7a1f', '#ff3b3b', '#fff', '#3a3a44'][Math.floor(rnd(0, 5))] })) }; c.emote = 'shock'; c.emoteT = 99; c.forced = true }
-  if (n.loser === ME && myself) return boomMine(n, c);
-  setTimeout(() => G.id === n.id && G.state === 'boom' && poster(n, c), VIEW ? 900 : 1700);
+  if (c) { const h = headOf(c); boomFx = { x: h.x, y: h.y + 30, t: 0, word: BOOM[n.type]?.(n) || '펑!!', parts: Array.from({ length: 70 }, () => ({ a: rnd(0, 7), v: rnd(120, 520), s: rnd(3, 9), c: ['#ffd84a', '#ff7a1f', '#ff3b3b', '#fff', '#3a3a44'][Math.floor(rnd(0, 5))] })) } }
+  for (const x of cs) { x.emote = 'shock'; x.emoteT = 99; x.forced = true }
+  if (mine) return boomMine(n, chars.get(ME));
+  setTimeout(() => G.id === n.id && G.state === 'boom' && poster(n), VIEW ? 900 : 1700);
 }
+const losersOf = n => n.losers || (n.loser ? [n.loser] : []);
+const BOOM = { bomb: () => '펑!!', nunchi: n => n.why === 'same' ? '겹쳤다!!' : '꼴찌!!', race: () => '꼴찌!!', vote: () => '땡!!' };
+const SIREN = { bomb: '🚨 폭탄이 터졌어요 🚨', nunchi: '🚨 눈치 게임 탈락 🚨', race: '🚨 달리기 꼴찌 🚨', vote: '🚨 밸런스 게임 탈락 🚨' };
 function faceCanvas(c, k = 'shock', cv2 = document.createElement('canvas')) {
   const f = c?.frames?.[k] || c?.frames?.s;
   if (!f) { // 캐릭터 그림이 아직 안 왔으면(막 연 화면) 올 때까지 기다렸다 채운다
@@ -697,26 +751,152 @@ function boomMine(n, c) {
     d.className = 'frag'; d.style.cssText = `--x:${Math.cos(a) * v}vmax;--y:${Math.sin(a) * v}vmax;--r:${rnd(-720, 720)}deg;--s:${rnd(8, 22)}px;--c:${['#ffd84a', '#ff7a1f', '#ff3b3b', '#fff', '#222'][i % 5]}`;
     el.append(d);
   }
-  const pow = document.createElement('div'); pow.className = 'pow'; pow.textContent = '펑!!'; el.append(pow);
+  const L = losersOf(n), k = L.indexOf(ME) + 1;
+  const pow = document.createElement('div'); pow.className = 'pow'; pow.textContent = BOOM[n.type]?.(n) || '펑!!'; el.append(pow);
   const card = document.createElement('div'); card.className = 'card';
-  card.innerHTML = `<div class="siren">🚨 폭탄이 터졌어요 🚨</div><div class="tag">벌칙자</div><h2>${esc(nim(c?.nick || '나'))}</h2><div class="raise">📢 이 폰을 머리 위로 들어 보여 주세요</div><p>큰 화면에 수배 전단이 붙었어요. 벌칙을 기다려 주세요 😇</p>`;
+  card.innerHTML = `<div class="siren">${SIREN[n.type] || SIREN.bomb}</div><div class="tag">벌칙자</div><h2>${esc(nim(c?.nick || '나'))}</h2>${L.length > 1 ? `<p>🌊 파도타기 <b>${k}번째</b>로 원샷! (${L.length}명)</p>` : ''}<div class="raise">📢 이 폰을 머리 위로 들어 보여 주세요</div><p>큰 화면에 수배 전단이 붙었어요. 벌칙을 기다려 주세요 😇</p>`;
   el.append(card);
-  card.insertBefore(faceCanvas(chars.get(n.loser) || c), card.children[2]);
+  card.insertBefore(faceCanvas(c), card.children[2]);
 }
 const PICK = (a, n, k) => a[(Math.floor(n / 7) + k) % a.length]; // 같은 판이면 모든 화면에 같은 문구
-function poster(n, c) {
+function crimeOf(n, id) {
+  const c = chars.get(id), mineN = n.said?.find(s => s.ids.includes(id));
+  if (n.type === 'nunchi') return n.why === 'same' ? `${mineN?.n}번을 ${losersOf(n).length}명이 동시에 외침` : '끝까지 눈치만 보다 못 외침';
+  if (n.type === 'race') return n.why === 'slow' ? `달리기 꼴찌 (${(c?.gid === n.id && c.gv) || 0}/${n.goal}걸음)` : '마지막으로 골인';
+  if (n.type === 'vote') { const v = c?.gid === n.id ? c.gv : 0; return v ? `소수파 “${n.q[v - 1]}” 쪽을 고름` : '끝까지 고르지 못함' }
+  return n.why === 'hold' ? '5초 안에 안 넘기고 폭탄을 쥐고 버팀' : PICK(['폭탄을 끝까지 꼭 끌어안고 있었음', '넘기기 버튼을 끝내 못 찾았음', '폭탄과 정이 들어 놓아주지 못함', '“한 번만 더 들고 있을게요”라고 말함'], n.id, 0);
+}
+function recordOf(n) {
+  if (n.type === 'nunchi') return `${n.said?.at(-1)?.n || 0}번까지 진행`;
+  if (n.type === 'race') return `${n.goal}걸음 경주 · ${n.rank?.length || 0}명 골인`;
+  if (n.type === 'vote') return `${n.q[0]} ${n.tally?.[0] ?? 0}명 vs ${n.q[1]} ${n.tally?.[1] ?? 0}명 · 안 고름 ${n.tally?.[2] ?? 0}명`;
+  return `폭탄 ${n.passes}번 오간 끝에 검거`;
+}
+let waveTimer;
+function poster(n, i = 0) { // 벌칙자가 여럿이면 파도타기 순서대로 한 사람씩(5초마다 다음 사람)
+  clearTimeout(waveTimer);
+  const L = losersOf(n), id = L[i % L.length], c = chars.get(id);
   const nick = nim(c?.nick || '누군가'), drink = KO[c?.drink] || '맥주';
-  const crime = n.why === 'hold' ? '5초 안에 안 넘기고 폭탄을 쥐고 버팀' : PICK(['폭탄을 끝까지 꼭 끌어안고 있었음', '넘기기 버튼을 끝내 못 찾았음', '눈치 게임 완패', '폭탄과 정이 들어 놓아주지 못함', '“한 번만 더 들고 있을게요”라고 말함'], n.id, 0);
-  const trait = PICK(['손이 0.1초 느림', '터지기 직전까지 웃고 있었음', '폭탄을 보며 멍때림', '자신감 하나는 최고'], n.id, 1);
+  const trait = PICK(n.type === 'bomb' ? ['손이 0.1초 느림', '터지기 직전까지 웃고 있었음', '폭탄을 보며 멍때림', '자신감 하나는 최고'] : ['눈치 0단', '자신감 하나는 최고', '손이 0.1초 느림', '웃음을 참지 못함'], n.id + i, 1);
   const el = $('#wanted'); el.innerHTML = '';
-  const p = document.createElement('div'); p.className = 'poster';
-  p.innerHTML = `<i class="pin"></i><h1>WANTED</h1><div class="sub">회식장 지명 수배</div>`;
+  const p = document.createElement('div'); p.className = 'poster'; if (i) p.style.animationDuration = '.45s';
+  p.innerHTML = `<i class="pin"></i><h1>WANTED</h1><div class="sub">회식장 지명 수배</div>${L.length > 1 ? `<div class="wave">🌊 파도타기 ${i % L.length + 1} / ${L.length}번째</div>` : ''}`;
   p.append(faceCanvas(c));
   p.insertAdjacentHTML('beforeend', `<div class="name">${esc(nick)}</div><div class="bounty">현상금 · ${drink} 원샷 🍻</div>
-    <dl><dt>죄목</dt><dd>${crime}</dd><dt>특징</dt><dd>${trait}</dd><dt>기록</dt><dd>폭탄 ${n.passes}번 오간 끝에 검거</dd></dl>
+    <dl><dt>죄목</dt><dd>${esc(crimeOf(n, id))}</dd><dt>특징</dt><dd>${trait}</dd><dt>기록</dt><dd>${esc(recordOf(n))}</dd></dl>
+    ${L.length > 1 ? `<div class="order">파도타기 순서: ${L.map((x, k) => `${k === i % L.length ? '<b>' : ''}${k + 1}. ${esc(chars.get(x)?.nick || '?')}${k === i % L.length ? '</b>' : ''}`).join(' → ')}</div>` : ''}
     <div class="foot">발견 즉시 벌칙을 집행할 것 — 회식경찰청</div><div class="stamp">벌칙 확정</div>`);
   el.append(p); el.classList.remove('hide');
+  if (L.length > 1) waveTimer = setTimeout(() => G.id === n.id && G.state === 'boom' && poster(n, i + 1), 5000);
 }
+/* ---------- 눈치 게임 · 달리기 · 밸런스 게임 ---------- */
+let raceTaps = 0, raceSent = 0, playKey = '';
+const inPlay = () => VIEW && !!myself && G.state === 'run' && ['nunchi', 'race', 'vote'].includes(G.type) && !!G.players?.includes(ME);
+const gv = c => (c?.gid === G.id ? c.gv || 0 : 0);
+const VOTE_Q = [['짜장면', '짬뽕'], ['평생 야근', '평생 주말 출근'], ['회식 1차만', '회식 끝까지'], ['소주', '맥주'], ['여름 휴가', '겨울 휴가'], ['연봉 2배·주6일', '연봉 그대로·주4일'], ['부먹', '찍먹'], ['노래방', '볼링장']];
+function gameSpot(c) { // 달리기: 레인 · 밸런스: 고른 쪽으로
+  if (!(G.state === 'run' || G.state === 'boom') || !G.players?.includes(c.id)) return null;
+  const a = area(), [y0, y1] = FLOOR(), i = G.players.indexOf(c.id), n = G.players.length;
+  if (G.type === 'race') { const v = c.id === ME ? Math.max(gv(c), raceTaps) : gv(c); return { x: 70 + Math.min(1, v / G.goal) * (a.r - 160), y: y0 + 16 + (i + .5) * (y1 - y0 - 24) / n } }
+  if (G.type === 'vote') { const v = gv(c); c.vr ||= [Math.random(), Math.random()]; const cx = v === 1 ? a.r * .22 : v === 2 ? a.r * .78 : a.r * .5; return { x: cx + (c.vr[0] - .5) * a.r * (v ? .3 : .12), y: y0 + 24 + c.vr[1] * (y1 - y0 - 30) } }
+  return null;
+}
+function drawGameFloor() {
+  if (!(G.state === 'run' || G.state === 'boom')) return;
+  const a = area(), [y0, y1] = FLOOR();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (G.type === 'race') {
+    const fx = a.r - 80;
+    for (let y = y0 - 12, i = 0; y < y1 + 24; y += 12, i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#fff' : '#111'; g.fillRect(fx + j * 12, y, 12, 12) }
+    g.fillStyle = '#ffffff66'; g.fillRect(66, y0 - 12, 4, y1 - y0 + 36);
+    g.font = `24px 'Do Hyeon'`; g.fillStyle = '#ffcf4a'; g.fillText('🏁 골', fx + 12, y0 - 28); g.fillText('출발', 68, y0 - 28);
+  }
+  if (G.type === 'vote') {
+    const cnt = v => G.players.filter(id => gv(chars.get(id)) === v).length;
+    for (const [v, x] of [[1, a.r * .22], [2, a.r * .78]]) {
+      const t = `${G.q[v - 1]} · ${cnt(v)}명`; g.font = `28px 'Do Hyeon'`; const w = g.measureText(t).width + 30;
+      g.fillStyle = v === 1 ? '#1d4f9acc' : '#a3261bcc'; rr(x - w / 2, y0 - 46, w, 40, 12); g.fill(); g.fillStyle = '#fff'; g.fillText(t, x, y0 - 25);
+    }
+    g.font = `30px 'Do Hyeon'`; g.fillStyle = '#ffcf4a'; g.fillText('VS', a.r * .5, y0 - 25);
+  }
+}
+function gameBarText() {
+  const rest = G.players.filter(id => chars.has(id)).length;
+  if (G.type === 'nunchi') { const last = G.said?.at(-1), left = G.players.filter(id => !G.said.some(s => s.ids.includes(id))).length; return `🙊 눈치 게임 · ${last ? `<b>${last.n}번</b>까지` : '1부터 외쳐요'} · 남은 ${left}명` }
+  if (G.type === 'race') { const fin = G.players.filter(id => chars.get(id)?.gid === G.id && chars.get(id)?.gt).length; return `👟 달리기 · 골인 <b>${fin}</b> / ${rest}명 · 꼴찌가 벌칙!` }
+  if (G.type === 'vote') return `⚖️ <b>${esc(G.q[0])}</b> vs <b>${esc(G.q[1])}</b> · ${Math.max(0, Math.ceil((G.dl - Date.now()) / 1000))}초 · 적은 쪽이 벌칙!`;
+  return '';
+}
+function renderPlay() { // 참가자 폰: 게임 화면(단계가 바뀔 때만 다시 그리고, 숫자만 고친다)
+  const el = $('#playMe');
+  if (!inPlay()) { el.classList.add('hide'); playKey = ''; return false }
+  const me = chars.get(ME), wait = G.goAt - Date.now();
+  let phase = wait > 0 ? 'wait' : 'go';
+  if (G.type === 'nunchi' && G.said.some(s => s.ids.includes(ME))) phase = 'said';
+  if (G.type === 'race' && (raceTaps >= G.goal || (gv(me) && me.gt))) phase = 'done';
+  if (G.type === 'vote') phase = 'go';
+  const key = G.id + phase;
+  if (key !== playKey) {
+    playKey = key; el.classList.remove('hide');
+    const T = { nunchi: '🙊 눈치 게임', race: '👟 캐릭터 달리기', vote: '⚖️ 밸런스 게임' }[G.type];
+    el.innerHTML = {
+      'nunchi:wait': `<h2>${T}</h2><div class="big" id="pmCount"></div><p>1부터 차례로 숫자를 외쳐요.<br>남과 겹치거나 마지막까지 못 외치면 벌칙!</p>`,
+      'nunchi:go': `<h2>${T}</h2><p id="pmInfo"></p><button class="play" data-act="nunchi" id="pmBtn"></button><p>지금이다 싶을 때 누르세요 👀</p>`,
+      'nunchi:said': `<h2>✅ <span id="pmMine"></span>번 외쳤어요!</h2><p>이제 다른 사람 눈치를 지켜봐요 👀</p>`,
+      'race:wait': `<h2>${T}</h2><div class="big" id="pmCount"></div><p>버튼을 마구 눌러 큰 화면의 내 캐릭터를 달리게 해요.<br>꼴찌가 벌칙!</p>`,
+      'race:go': `<h2>👟 달려!</h2><div class="bar"><i id="pmBar"></i></div><p id="pmInfo"></p><button class="play run" data-act="race">달려! 👟</button>`,
+      'race:done': `<h2>🏁 골인!</h2><p id="pmInfo">큰 화면에서 다른 사람을 응원해요 📣</p>`,
+      'vote:go': `<h2>${T}</h2><p>둘 중 하나를 골라요. 적은 쪽이 벌칙!</p><div class="two"><button class="play" data-act="vote" data-v="1">${esc(G.q?.[0])}</button><button class="play" data-act="vote" data-v="2">${esc(G.q?.[1])}</button></div><p id="pmInfo"></p>`,
+    }[G.type + ':' + phase];
+  }
+  const $$ = id => el.querySelector('#' + id);
+  if ($$('pmCount')) $$('pmCount').textContent = Math.max(1, Math.ceil(wait / 1000));
+  if (G.type === 'nunchi') {
+    const last = G.said.at(-1), left = G.players.filter(id => !G.said.some(s => s.ids.includes(id))).length;
+    if ($$('pmBtn')) $$('pmBtn').textContent = `${(last?.n || 0) + 1}!`;
+    if (phase === 'go' && !$$('pmInfo').dataset.err) $$('pmInfo').textContent = `${last ? `${last.n}번까지 나왔어요` : '아직 아무도 안 외쳤어요'} · 남은 ${left}명`;
+    if ($$('pmMine')) $$('pmMine').textContent = G.said.find(s => s.ids.includes(ME))?.n;
+  }
+  if (G.type === 'race' && phase === 'go') { $$('pmBar').style.width = `${Math.min(100, raceTaps / G.goal * 100)}%`; $$('pmInfo').textContent = `${raceTaps} / ${G.goal}걸음` }
+  if (G.type === 'race' && phase === 'done') { const r = G.players.filter(id => chars.get(id)?.gid === G.id && chars.get(id)?.gt).sort((p, q) => chars.get(p).gt - chars.get(q).gt).indexOf(ME); if (r >= 0) $$('pmInfo').textContent = `${r + 1}등으로 들어왔어요! 큰 화면에서 응원해요 📣` }
+  if (G.type === 'vote') {
+    const v = gv(me); el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', +b.dataset.v === v));
+    $$('pmInfo').textContent = `${Math.max(0, Math.ceil((G.dl - Date.now()) / 1000))}초 남았어요 · ${v ? '바꿔도 돼요' : '얼른 골라요!'}`;
+  }
+  return true;
+}
+const pmError = t => { const p = $('#pmInfo'); if (p) { p.textContent = t; p.dataset.err = 1; setTimeout(() => delete p.dataset.err, 1500) } };
+$('#playMe').addEventListener('pointerdown', async e => {
+  const b = e.target.closest('[data-act]'); if (!b || !myself) return; e.preventDefault();
+  const k = b.dataset.act, who = { id: myself.id, token: myself.token };
+  if (k === 'race') { if (Date.now() < G.goAt) return; raceTaps = Math.min(G.goal, raceTaps + 1); navigator.vibrate?.(8); renderPlay(); return } // 누른 수는 모아서 보낸다
+  if (k === 'vote') {
+    const v = +b.dataset.v, me = chars.get(ME); if (me) { me.gid = G.id; me.gv = v; me.gt = null; me.gAt = Date.now() }
+    sfx('pass'); renderPlay(); const r = await post('/api/vote', { ...who, pick: v }); if (!r.ok) pmError(r.error || '다시 골라 주세요');
+    return;
+  }
+  if (k === 'nunchi') {
+    if (Date.now() < G.goAt || b.disabled) return; b.disabled = true; sfx('pass'); navigator.vibrate?.(30);
+    const r = await post('/api/nunchi', who); b.disabled = false;
+    if (r.game) onGame(r.game); if (!r.ok) pmError(r.error || '다시 눌러 주세요');
+  }
+});
+setInterval(() => { // 달리기: 누른 수를 0.35초마다 모아 보낸다(한 번 누를 때마다 보내지 않는다)
+  if (G.type !== 'race' || G.state !== 'run' || !myself || raceTaps <= raceSent) return;
+  raceSent = raceTaps; const me = chars.get(ME); if (me) { me.gid = G.id; me.gv = raceTaps; me.gAt = Date.now(); me.gt = raceTaps >= G.goal ? me.gt || Date.now() : null } // 앞 판 골인 시각은 지운다
+  post('/api/race', { id: myself.id, token: myself.token, taps: raceTaps });
+}, 350);
+const splitQ = q => { const m = q.split(' vs ').length === 2 ? q.split(' vs ') : q.split('/'); return m.length === 2 ? m.map(s => s.trim()) : [] };
+for (const [id, action] of [['nunchiBtn', 'nunchi'], ['raceBtn', 'race'], ['voteBtn', 'vote']]) $('#' + id).onclick = async () => {
+  sfx('tick'); const b = { pin, action };
+  if (action === 'vote') {
+    const q = prompt('밸런스 질문을 "짜장면 vs 짬뽕" 또는 "짜장면/짬뽕"처럼 적어요. 비워 두면 준비된 질문 중 하나로 해요', ''); if (q === null) return;
+    const [x, y] = splitQ(q); [b.a, b.b] = x && y ? [x, y] : VOTE_Q[Math.floor(Math.random() * VOTE_Q.length)];
+  }
+  const r = await post('/api/game', b);
+  if (!r.ok) return alert(r.error || '게임을 시작하지 못했어요');
+  onGame({ ...r.game, now: r.game.now || Date.now() });
+};
 function drawBombAt(x, y, sc, shake) {
   const j = shake ? Math.sin(T * 60) * shake : 0;
   g.save(); g.translate(x + j, y); g.scale(sc, sc);
@@ -729,7 +909,12 @@ function drawBombAt(x, y, sc, shake) {
   g.restore();
 }
 function drawBombFx(dt) {
-  if (G.state === 'run') {
+  if (G.type === 'nunchi' && G.said && G.state !== 'off') for (const s of G.said) for (const id of s.ids) { // 외친 사람 머리 위 번호
+    const c = chars.get(id); if (!c) continue; const p = headOf(c);
+    g.fillStyle = s.ids.length > 1 ? '#ff3b3b' : '#ffcf4a'; g.beginPath(); g.arc(p.x, p.y + 6, 17, 0, 7); g.fill(); g.strokeStyle = '#2b1a00'; g.lineWidth = 3; g.stroke();
+    g.fillStyle = '#2b1a00'; g.font = `22px 'Do Hyeon'`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.n, p.x, p.y + 7);
+  }
+  if (G.state === 'run' && G.type === 'bomb') {
     const shake = 2.5; // 늘 같은 세기로 떤다(오래될수록 세게 떨면 경과 시간 힌트가 된다)
     if (flight) {
       flight.t += dt / 0.45;
@@ -751,7 +936,7 @@ function drawBombFx(dt) {
     if (f.t < 0.6) { const r = 40 + f.t * 160; const gr = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, r); gr.addColorStop(0, '#fff'); gr.addColorStop(.3, '#ffd84a'); gr.addColorStop(.7, '#ff5a1fcc'); gr.addColorStop(1, '#ff3b3b00'); g.fillStyle = gr; g.beginPath(); g.arc(f.x, f.y, r, 0, 7); g.fill() }
     for (const p of f.parts) { const d = p.v * Math.min(f.t, 1.4) * (1 - Math.min(f.t, 1.4) / 2.8); if (f.t < 1.6) { g.globalAlpha = Math.max(0, 1 - f.t / 1.6); g.fillStyle = p.c; g.fillRect(f.x + Math.cos(p.a) * d, f.y + Math.sin(p.a) * d + f.t * f.t * 60, p.s, p.s) } }
     g.globalAlpha = 1;
-    if (f.t < 1.6) bigText('펑!!', f.t / 1.6);
+    if (f.t < 1.6) bigText(f.word || '펑!!', f.t / 1.6);
   }
 }
 

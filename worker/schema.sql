@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS players (
   bt INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0, sizes TEXT, cell TEXT,
   px REAL, py REAL, msg TEXT, mt INTEGER NOT NULL DEFAULT 0, -- 참가자가 옮긴 자리(0~1) · 한마디
   emote TEXT, et INTEGER NOT NULL DEFAULT 0, -- 참가자가 누른 표정과 시각
-  cup INTEGER NOT NULL DEFAULT 0 -- 참가자가 잔을 들고 있는지(1)
+  cup INTEGER NOT NULL DEFAULT 0, -- 참가자가 잔을 들고 있는지(1)
+  gid INTEGER, gv INTEGER, gt INTEGER -- 지금 게임(판 번호)에서 내 값: 달리기 누른 수 · 밸런스 고른 쪽, 골인 · 고른 시각
 );
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS hits (k TEXT NOT NULL, t INTEGER NOT NULL);

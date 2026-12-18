@@ -13,6 +13,10 @@ const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goofy', 't
 const BLOBS = ['logo', 'uniform', 'bg'];
 const BOMB_MS = [30_000, 60_000]; // 폭탄이 터지는 시간: 이 사이에서 무작위(서버만 안다)
 const START_GRACE_MS = [12_000, 18_000]; // 첫 사람은 폰이 게임 시작을 알아챌 때까지(평소 10초 간격) 더 준다. 무작위라 '남은 넘김 시간'으로 시작 시각을 거꾸로 못 구한다
+const GO_MS = 4_000;               // 눈치 · 달리기: 3 · 2 · 1 세고 시작
+const SAME_MS = 800;               // 눈치 게임: 앞사람과 이 안에 누르면 '동시에 외침'
+const RACE_GOAL = 80, RACE_MS = 30_000, RACE_TPS = 15; // 달리기: 80번 누르면 골인, 30초 제한, 초당 15번 넘게는 안 센다
+const VOTE_MS = 15_000;            // 밸런스 게임: 고르는 시간
 const HOLD_MS = 5_000;             // 한 사람이 들고 있을 수 있는 최대 시간. 이 안에 안 넘기면 그 자리에서 터진다
 
 const json = (d, status = 200, headers = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
@@ -90,16 +94,40 @@ const putGame = (env, g) => env.DB.prepare("INSERT INTO kv (k, v) VALUES ('game'
 const swapGame = async (env, raw, g) => (await env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'game' AND v = ?").bind(JSON.stringify(g), raw).run()).meta.changes === 1;
 async function liveGame(env) {
   const { raw, g } = await readGame(env), t = now();
-  if (g.state !== 'run' || (t < g.end && t < g.at + HOLD_MS)) return g;
-  // 정한 시간이 되었거나, 5초 안에 안 넘겼으면 든 사람 손에서 터진다(먼저 온 쪽)
-  const n = { ...g, state: 'boom', loser: g.holder, why: g.at + HOLD_MS < g.end ? 'hold' : 'time' };
+  if (g.state !== 'run') return g;
+  let n = null;
+  // 폭탄: 정한 시간이 되었거나, 5초 안에 안 넘겼으면 든 사람 손에서 터진다(먼저 온 쪽)
+  if (g.type === 'bomb' && !(t < g.end && t < g.at + HOLD_MS)) n = { ...g, state: 'boom', loser: g.holder, losers: [g.holder], why: g.at + HOLD_MS < g.end ? 'hold' : 'time' };
+  if ((g.type === 'race' || g.type === 'vote') && t >= g.end) n = await settle(env, g); // 시간이 다 됐다
+  if (!n) return g;
   return (await swapGame(env, raw, n)) ? n : (await readGame(env)).g; // 다른 요청이 먼저 바꿨으면 그 값을 쓴다
 }
+const rnd32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd32() % (i + 1); [a[i], a[j]] = [a[j], a[i]] } return a }; // 벌칙자가 여럿이면 파도타기 순서
+const aliveOf = async (env, g) => { const ok = new Set(await okIds(env)); return g.players.filter(x => ok.has(x)) }; // 게임 중에 내보낸 사람은 뺀다
+// 달리기 · 밸런스 결과. 참가자 값은 players(gid = 이번 판, gv = 누른 수 · 고른 쪽, gt = 골인 시각)에 있다(30명이 동시에 눌러도 서로 안 덮게)
+async function settle(env, g) {
+  const rows = (await env.DB.prepare('SELECT id, gv, gt FROM players WHERE gid = ?').bind(g.id).all()).results, by = new Map(rows.map(r => [r.id, r])), ids = await aliveOf(env, g);
+  if (g.type === 'vote') {
+    const a = ids.filter(x => by.get(x)?.gv === 1), b = ids.filter(x => by.get(x)?.gv === 2), none = ids.filter(x => !by.get(x)?.gv);
+    const few = a.length === b.length ? [] : a.length < b.length ? a : b; // 같으면 무승부(안 고른 사람만 벌칙)
+    return { ...g, state: 'boom', losers: shuffle([...few, ...none]), why: few.length ? 'few' : 'tie', tally: [a.length, b.length, none.length] };
+  }
+  const prog = x => by.get(x)?.gv || 0, fin = ids.filter(x => by.get(x)?.gt).sort((p, q) => by.get(p).gt - by.get(q).gt), not = ids.filter(x => !by.get(x)?.gt);
+  const low = not.length ? Math.min(...not.map(prog)) : 0;
+  const losers = not.length ? not.filter(x => prog(x) === low) : fin.slice(-1); // 못 들어온 사람 중 가장 덜 간 사람, 모두 들어왔으면 마지막 골인
+  return { ...g, state: 'boom', losers: shuffle(losers), why: not.length ? 'slow' : 'last', rank: fin };
+}
+
 // 내보내지 않는 것: 터지는 시각(end), 시작 시각(start), 받은 시각(at, 첫 사람은 시작 + 15초라 시작 시각이 드러난다).
 // 대신 지금 든 사람이 넘겨야 할 때까지 남은 ms(left)만 준다
-const pubGame = g => { const { end, start, at, ...rest } = g, t = now(); return { ...rest, left: g.state === 'run' ? Math.max(0, at + (g.hold || HOLD_MS) - t) : 0, now: t } };
+const pubGame = g => {
+  const t = now();
+  if (g.type !== 'bomb') { const { start, ...rest } = g; return { ...rest, wait: g.go ? Math.max(0, g.go - t) : 0, left: g.end ? Math.max(0, g.end - t) : 0, now: t } } // 눈치 · 달리기 · 밸런스는 숨길 시각이 없다
+  const { end, start, at, ...rest } = g; return { ...rest, left: g.state === 'run' ? Math.max(0, at + (g.hold || HOLD_MS) - t) : 0, now: t };
+};
 async function playersOf(env) {
-  const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et, cup FROM players ORDER BY at').all()).results;
+  const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et, cup, gid, gv, gt FROM players ORDER BY at').all()).results;
   return rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null }));
 }
 const stateOf = async env => ({ players: await playersOf(env), game: pubGame(await liveGame(env)) });
@@ -115,8 +143,8 @@ export class Room extends DurableObject {
       this.ctx.acceptWebSocket(server);
       return new Response(null, { status: 101, webSocket: client });
     }
-    const body = await req.text();
-    for (const ws of this.ctx.getWebSockets()) try { ws.send(body) } catch {}
+    this.latest = await req.text(); // 달리기처럼 한꺼번에 많이 오면 0.12초마다 가장 새 것만 보낸다
+    this.timer ||= setTimeout(() => { this.timer = null; for (const ws of this.ctx.getWebSockets()) try { ws.send(this.latest) } catch {} }, 120);
     return new Response('ok');
   }
   webSocketMessage() {}
@@ -128,7 +156,7 @@ async function push(env, kind) {
   catch (e) { console.warn('실시간 전달 실패', String(e).slice(0, 200)) } // 못 보내도 화면은 폴링으로 따라온다
 }
 // 성공하면 화면에 바로 알릴 요청: state = 참가자 · 게임이 바뀜, event = 회사 · 그림 설정이 바뀜
-const PUSH = { '/api/me': 'state', '/api/bomb': 'state', '/api/game': 'state', '/api/kick': 'state', '/api/reset': 'state', '/api/avatar': 'state', '/api/drink': 'state', '/api/setup': 'event' };
+const PUSH = { '/api/nunchi': 'state', '/api/race': 'state', '/api/vote': 'state', '/api/me': 'state', '/api/bomb': 'state', '/api/game': 'state', '/api/kick': 'state', '/api/reset': 'state', '/api/avatar': 'state', '/api/drink': 'state', '/api/setup': 'event' };
 const pushKind = (p, method) => method === 'POST' && (PUSH[p] || (/^\/api\/blob\/(logo|uniform|bg)$/.test(p) ? 'event' : ''));
 
 const okIds = async (env, not = '') => (await env.DB.prepare("SELECT id FROM players WHERE status = 'ok' AND id != ?").bind(not).all()).results.map(r => r.id);
@@ -184,9 +212,21 @@ async function route(req, env, url, ip) {
   if (p === '/api/game') { // 마스터: 폭탄 게임 시작(bomb) · 끝내기(stop)
     const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
     if (b.action === 'stop') { await putGame(env, { state: 'off' }); return json({ ok: true, game: { state: 'off' } }) }
-    if (b.action !== 'bomb') return json({ error: '없는 게임이에요' }, 400);
+    if (!['bomb', 'nunchi', 'race', 'vote'].includes(b.action)) return json({ error: '없는 게임이에요' }, 400);
     const ids = await okIds(env);
     if (ids.length < 2) return json({ error: '두 명 이상 입장해야 시작할 수 있어요' }, 400);
+    if (b.action !== 'bomb') {
+      const t = now(), base = { type: b.action, id: rnd32(), state: 'run', start: t, players: ids };
+      let g;
+      if (b.action === 'nunchi') g = { ...base, go: t + GO_MS, said: [] };
+      if (b.action === 'race') g = { ...base, go: t + GO_MS, end: t + GO_MS + RACE_MS, goal: RACE_GOAL };
+      if (b.action === 'vote') {
+        const q = [cleanMsg(b.a).slice(0, 20), cleanMsg(b.b).slice(0, 20)];
+        if (!q[0] || !q[1]) return json({ error: '두 가지 보기를 적어 주세요' }, 400);
+        g = { ...base, go: t + 1500, end: t + 1500 + VOTE_MS, q };
+      }
+      await putGame(env, g); return json({ ok: true, game: pubGame(g) });
+    }
     const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: crypto.getRandomValues(new Uint32Array(1))[0], /* 판 번호: 시작 시각을 쓰면 경과 시간이 드러난다 */ state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t + START_GRACE_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (START_GRACE_MS[1] - START_GRACE_MS[0] + 1), passes: 0 };
     await putGame(env, g); return json({ ok: true, game: pubGame(g) });
   }
@@ -271,6 +311,45 @@ async function route(req, env, url, ip) {
       const ids = await okIds(env, id);
       if (!ids.length) return json({ error: '넘길 사람이 없어요', game: pubGame(g) }, 409);
       const n = { ...g, holder: pick(ids), from: id, at: now(), passes: g.passes + 1 };
+      if (await swapGame(env, raw, n)) return json({ ok: true, game: pubGame(n) });
+    }
+    return json({ error: '한 번 더 눌러 주세요' }, 409);
+  }
+  if (p === '/api/nunchi' || p === '/api/race' || p === '/api/vote') { // 참가자: 눈치 게임 외치기 · 달리기 누른 수 · 밸런스 고르기
+    const b = await req.json(), id = String(b.id || ''), pl = await env.DB.prepare('SELECT token, gid, gv, gt FROM players WHERE id = ?').bind(id).first();
+    if (!pl || !same(b.token, pl.token)) return json({ error: '내 캐릭터가 아니에요' }, 403);
+    if (await limited(env, p.slice(5) + ':' + id, p === '/api/race' ? 240 : 30, 60_000)) return json({ error: '조금 천천히 해 주세요' }, 429);
+    const type = p.slice(5);
+    for (let i = 0; i < 6; i++) {
+      const g0 = await liveGame(env), { raw, g } = await readGame(env), t = now();
+      if (g0.type !== type || g0.state !== 'run' || g.state !== 'run') return json({ error: '게임이 끝났어요', game: pubGame(g0) }, 409);
+      if (t < g.go) return json({ error: '아직이에요! 시작 신호를 기다려요' }, 409);
+      if (!g.players.includes(id)) return json({ error: '이번 판은 구경만 해요' }, 409);
+      if (type === 'vote') {
+        if (b.pick !== 1 && b.pick !== 2) return json({ error: '둘 중 하나를 골라요' }, 400);
+        await env.DB.prepare('UPDATE players SET gid = ?, gv = ?, gt = ? WHERE id = ?').bind(g.id, b.pick, t, id).run(); // 끝나기 전엔 바꿔도 된다
+        return json({ ok: true });
+      }
+      if (type === 'race') {
+        const mine = pl.gid === g.id, prev = mine ? pl.gv || 0 : 0, cap = Math.floor((t - g.go) / 1000 * RACE_TPS) + 5; // 사람 손보다 빠른 수는 안 센다
+        const gv = Math.max(prev, Math.min(g.goal, cap, Math.floor(Number(b.taps) || 0))), gt = mine && pl.gt ? pl.gt : gv >= g.goal ? t : null;
+        await env.DB.prepare('UPDATE players SET gid = ?, gv = ?, gt = ? WHERE id = ?').bind(g.id, gv, gt, id).run();
+        if (gt && !(mine && pl.gt)) { // 방금 골인: 한 명 빼고 다 들어왔으면 끝
+          const ids = await aliveOf(env, g), fin = (await env.DB.prepare('SELECT COUNT(*) n FROM players WHERE gid = ? AND gt IS NOT NULL').bind(g.id).first()).n;
+          if (fin >= ids.length - 1) { const cur = await readGame(env); if (cur.g.id === g.id && cur.g.state === 'run') await swapGame(env, cur.raw, await settle(env, cur.g)) }
+        }
+        return json({ ok: true, gv, done: !!gt });
+      }
+      // 눈치 게임: 앞사람과 0.8초 안에 누르면 둘 다(여럿이면 모두) 벌칙. 한 명만 남으면 그 사람이 벌칙
+      if (g.said.some(s => s.ids.includes(id))) return json({ error: '이미 외쳤어요' }, 409);
+      const said = g.said.map(s => ({ ...s, ids: [...s.ids] })), last = said.at(-1);
+      let n;
+      if (last && t - last.at < SAME_MS) { last.ids.push(id); n = { ...g, said, state: 'boom', losers: shuffle(last.ids), why: 'same' } }
+      else {
+        said.push({ n: (last?.n || 0) + 1, ids: [id], at: t });
+        const rest = (await aliveOf(env, g)).filter(x => !said.some(s => s.ids.includes(x)));
+        n = rest.length <= 1 ? { ...g, said, state: 'boom', losers: rest, why: 'last' } : { ...g, said };
+      }
       if (await swapGame(env, raw, n)) return json({ ok: true, game: pubGame(n) });
     }
     return json({ error: '한 번 더 눌러 주세요' }, 409);
