@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>회식 타임라인</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gowun+Dodum&display=swap">
+<style>
+  :root { --bg: #1d1430; --card: #2b2045; --line: #4a3a6e; --amber: #ffb547; --ink: #fff7e8; --sub: #c9b9e6 }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.55 'Gowun Dodum', system-ui, sans-serif; word-break: keep-all; padding: 24px 16px 60px }
+  main { max-width: 760px; margin: 0 auto; min-width: 0 }
+  h1 { font: 34px 'Do Hyeon'; color: var(--amber); text-align: center }
+  .lead { text-align: center; color: var(--sub); margin: 4px 0 24px }
+  ol { list-style: none; padding: 0 0 0 22px; border-left: 3px solid var(--line); margin-left: 8px }
+  li { position: relative; margin: 0 0 22px; min-width: 0 }
+  li::before { content: ''; position: absolute; left: -33px; top: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--amber); border: 3px solid var(--bg) }
+  time { font: 18px 'Do Hyeon'; color: var(--amber) }
+  li p { margin: 2px 0 8px; font-size: 17px }
+  li img { display: block; width: 100%; max-width: 100%; border-radius: 12px; border: 2px solid var(--line); cursor: zoom-in }
+  .empty { text-align: center; color: var(--sub); padding: 40px 0 }
+  #big { position: fixed; inset: 0; z-index: 9; background: #000e; display: flex; align-items: center; justify-content: center; overflow: auto; cursor: zoom-in }
+  #big img { max-width: 100%; max-height: 100%; }
+  #big.full img { max-width: none; max-height: none }
+  #big button { position: fixed; top: 12px; right: 12px; font: 20px 'Do Hyeon'; padding: 6px 14px; border: 0; border-radius: 10px; background: var(--amber); color: #2b1a00; cursor: pointer }
+  .hide { display: none !important }
+</style>
+</head>
+<body>
+<main>
+  <h1>🕘 회식 타임라인</h1>
+  <p class="lead">처음부터 끝까지, 회식장에서 있었던 일이에요</p>
+  <ol id="list"></ol>
+  <p class="empty hide" id="empty">아직 기록이 없어요. 게임을 하면 여기에 남아요 🍻</p>
+</main>
+<div id="big" class="hide"><img alt=""><button type="button" aria-label="닫기">닫기 ✕</button></div>
+<script src="config.js"></script>
+<script>
+const API = window.API || '', $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const hm = t => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+let seen = '';
+async function load() {
+  const rows = await fetch(API + '/api/timeline').then(r => r.json()).catch(() => null); if (!Array.isArray(rows)) return;
+  const key = rows.map(r => r.id).join(); if (key === seen) return; seen = key;
+  $('#empty').classList.toggle('hide', rows.length > 0);
+  $('#list').innerHTML = rows.map(r => `<li><time>${hm(r.at)}</time><p>${esc(r.text)}</p>${r.img ? `<img loading="lazy" src="${API}/api/timeline/${r.id}.jpg" alt="${esc(r.text)}">` : ''}</li>`).join('');
+}
+load(); setInterval(load, 30000);
+// 사진을 누르면 크게, 한 번 더 누르면 원본 크기. 닫기 · Esc · 바깥 누르기로 닫힘
+$('#list').onclick = e => { if (e.target.tagName !== 'IMG') return; $('#big img').src = e.target.src; $('#big').className = '' };
+$('#big').onclick = e => { const b = $('#big'); if (e.target.tagName === 'IMG') b.classList.toggle('full'); else b.className = 'hide' };
+addEventListener('keydown', e => e.key === 'Escape' && ($('#big').className = 'hide'));
+</script>
+</body>
+</html>

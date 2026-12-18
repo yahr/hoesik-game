@@ -173,6 +173,11 @@ async function route(req, env, url, ip) {
     return o && o.size ? new Response(o.body, { headers: { 'Content-Type': o.httpMetadata?.contentType || 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
   }
   if (p === '/api/players') return json(await playersOf(env), 200, { 'Cache-Control': 'no-store' });
+  if (p === '/api/timeline' && !POST) return json((await env.DB.prepare('SELECT id, at, text, img FROM timeline ORDER BY at').all()).results, 200, { 'Cache-Control': 'no-store' });
+  if ((m = /^\/api\/timeline\/(\d{1,9})\.jpg$/.exec(p))) {
+    const o = await env.IMAGES.get('tl/' + m[1]);
+    return o ? new Response(o.body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
+  }
   if (p === '/api/state') return json(await stateOf(env), 200, { 'Cache-Control': 'no-store' }); // 회식장 화면: 실시간 연결이 끊겼을 때 · 폭탄 게임 중에 읽는다
   if ((m = /^\/api\/atlas\/([\w-]{1,20})$/.exec(p))) {
     const o = await env.IMAGES.get('atlas/' + m[1]);
@@ -260,6 +265,15 @@ async function route(req, env, url, ip) {
       }
     } catch (e) { console.log('tr', e.message) }
     return json({ ok: true, tr });
+  }
+  if (p === '/api/timeline') { // 큰 화면(마스터)이 남기는 기록: ?k=중복막기&text=글, 본문 = 화면 캡처 JPEG(1.5MB 이하, 없어도 됨)
+    const bad = await pinCheck(env, ip, req.headers.get('X-Pin')); if (bad) return bad;
+    const k = (url.searchParams.get('k') || '').slice(0, 40), text = (url.searchParams.get('text') || '').replace(/[<>]/g, '').slice(0, 200);
+    if (!k || !text) return json({ error: '기록할 내용이 없어요' }, 400);
+    const buf = await req.arrayBuffer(), jpg = buf.byteLength > 0 && buf.byteLength <= 1_500_000 && new Uint8Array(buf, 0, 2).join() === '255,216';
+    const row = await env.DB.prepare('INSERT OR IGNORE INTO timeline (k, at, text, img) VALUES (?, ?, ?, ?) RETURNING id').bind(k, now(), text, jpg ? 1 : 0).first();
+    if (row && jpg) await env.IMAGES.put('tl/' + row.id, buf, { httpMetadata: { contentType: 'image/jpeg' } });
+    return json({ ok: true, id: row?.id || null });
   }
   if (p === '/api/host') { // 마스터: 참가자 한 명을 마스터(사회자) 캐릭터로 정하기(빈 id = 없음)
     const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;

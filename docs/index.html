@@ -182,6 +182,8 @@
   <button id="nunchiBtn">🙊 눈치 게임</button>
   <button id="raceBtn">👟 달리기</button>
   <button id="voteBtn">⚖️ 밸런스 게임</button>
+  <button class="sub" id="snapBtn">📸 기념 촬영</button>
+  <button class="sub" id="tlBtn">🕘 타임라인</button>
   <button class="sub" id="qrBtn">QR 숨기기</button>
   <button class="sub" id="setupBtn">⚙ 회식 설정</button>
   <a class="sub hide" id="backBtn" href="join.html">← 내 캐릭터</a>
@@ -272,7 +274,7 @@ let pin = sessionStorage.getItem('hoesik-pin') || '';
 const Q = new URLSearchParams(location.search), VIEW = Q.has('view'), ME = Q.get('me');
 const myself = (() => { try { const m = JSON.parse(localStorage.getItem('hoesik-me')); return m?.id === ME ? m : null } catch { return null } })();
 if (VIEW) {
-  for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn', 'bombBtn', 'nunchiBtn', 'raceBtn', 'voteBtn']) $('#' + id).classList.add('hide');
+  for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn', 'bombBtn', 'nunchiBtn', 'raceBtn', 'voteBtn', 'snapBtn', 'tlBtn']) $('#' + id).classList.add('hide');
   $('#backBtn').classList.remove('hide'); document.body.classList.add('view'); pin = '';
   if (myself) $('#mePanel').classList.remove('hide');
 }
@@ -302,8 +304,8 @@ async function loadEvent() {
   const e = await fetch(API + '/api/event').then(r => r.json()).catch(() => null);
   if (!e || e.v === ev.v) return;
   ev = e; logoImg = null; bgImg = null;
-  if (e.bg) { const i = new Image(); i.src = e.bg; i.decode().then(() => bgImg = i).catch(() => {}) }
-  if (e.logo) { const i = new Image(); i.src = e.logo; i.decode().then(() => logoImg = i).catch(() => {}) }
+  if (e.bg) { const i = new Image(); i.crossOrigin = 'anonymous'; i.src = e.bg; i.decode().then(() => bgImg = i).catch(() => {}) }
+  if (e.logo) { const i = new Image(); i.crossOrigin = 'anonymous'; i.src = e.logo; i.decode().then(() => logoImg = i).catch(() => {}) }
   document.title = (e.title || '회식장') + ' · 마스터';
 }
 function openSetup() {
@@ -389,8 +391,8 @@ function apply(st) { // 폴링 응답과 실시간 알림이 같은 모양으로
     if (p.mt && p.mt > c.mt) { c.mt = p.mt; c.pinned = [p.px, p.py]; c.wait = 0 } // 참가자가 옮긴 자리: 그리로 걸어가 머문다
     if (p.status === 'ok' && p.v !== c.v) {
       c.v = p.v;
-      const img = new Image(); img.src = `${API}/api/atlas/${p.id}?v=${p.v}`;
-      img.decode().then(() => { const first = !c.frames; c.frames = atlasFrames(img, p.sizes, p.cell); if (c.id === ME) faceButtons(c); if (first) { c.drop = 260; announce = { text: `${/님$/.test(p.nick) ? p.nick : p.nick + '님'} 입장!`, t: 0 } } }).catch(() => {});
+      const img = new Image(); img.crossOrigin = 'anonymous'; img.src = `${API}/api/atlas/${p.id}?v=${p.v}`; // 타임라인 캡처가 되게(캔버스 오염 막기)
+      img.decode().then(() => { const first = !c.frames; c.frames = atlasFrames(img, p.sizes, p.cell); if (c.id === ME) faceButtons(c); if (first && booted && !VIEW) setTimeout(() => record('in' + p.id, `🎉 ${nim(p.nick)} 입장`, true), 1500); if (first) { c.drop = 260; announce = { text: `${/님$/.test(p.nick) ? p.nick : p.nick + '님'} 입장!`, t: 0 } } }).catch(() => {});
     }
   }
   for (const id of chars.keys()) if (!seen.has(id)) chars.delete(id);
@@ -678,6 +680,7 @@ function onGame(n) {
   const was = G; G = n;
   const fresh = n.id !== was.id;
   if (fresh) { raceTaps = raceSent = 0; playKey = '' }
+  if (fresh && n.state === 'run' && !VIEW && booted) record('s' + n.id, `${GNAME[n.type] || '게임'} 시작 · ${n.players?.length || 0}명 참가`);
   if (n.type === 'nunchi' && !fresh && (n.said?.length || 0) > (was.said?.length || 0)) { // 누가 외쳤다
     const s = n.said.at(-1), who = s.ids.map(id => chars.get(id)).filter(Boolean);
     announce = { text: `${who.map(c => c.nick).join(' · ')} ${s.n}!`, t: 0 }; sfx('pass');
@@ -745,11 +748,12 @@ $('#passBtn').onclick = async () => {
 // 터짐: 큰 화면은 캔버스 폭발 → 수배 전단, 터진 사람 폰은 폭발 연출, 나머지 폰은 수배 전단
 function explode(n) {
   const L = losersOf(n), cs = L.map(id => chars.get(id)).filter(Boolean), c = cs[0], mine = L.includes(ME) && !!myself; flight = null;
-  if (!L.length) { announce = { text: '무승부! 다 같이 건배 🍻', t: 0 }; cheersT = 3; return } // 밸런스 게임 동점 · 모두 고름
+  if (!L.length) { announce = { text: '무승부! 다 같이 건배 🍻', t: 0 }; cheersT = 3; if (!VIEW) setTimeout(() => record('g' + n.id, resultText(n), true), 900); return } // 밸런스 게임 동점 · 모두 고름
   sfx('boom'); navigator.vibrate?.(mine ? [400, 100, 400, 100, 600] : 200);
   document.body.classList.remove('quake'); void document.body.offsetWidth; document.body.classList.add('quake');
   if (c) { const h = headOf(c); boomFx = { x: h.x, y: h.y + 30, t: 0, word: BOOM[n.type]?.(n) || '펑!!', parts: Array.from({ length: 70 }, () => ({ a: rnd(0, 7), v: rnd(120, 520), s: rnd(3, 9), c: ['#ffd84a', '#ff7a1f', '#ff3b3b', '#fff', '#3a3a44'][Math.floor(rnd(0, 5))] })) } }
   for (const x of cs) { x.emote = 'shock'; x.emoteT = 99; x.forced = true }
+  if (!VIEW) setTimeout(() => record('g' + n.id, resultText(n), true), 900); // 터진 장면을 찍어 타임라인에
   if (mine) return boomMine(n, chars.get(ME));
   setTimeout(() => G.id === n.id && G.state === 'boom' && poster(n), VIEW ? 900 : 1700);
 }
@@ -811,6 +815,29 @@ function poster(n, i = 0) { // 벌칙자가 여럿이면 파도타기 순서대�
   el.append(p); el.classList.remove('hide');
   if (L.length > 1) waveTimer = setTimeout(() => G.id === n.id && G.state === 'boom' && poster(n, i + 1), 5000);
 }
+/* ---------- 타임라인: 큰 화면(마스터)이 게임 결과 · 입장 · 기념 촬영을 캡처와 함께 남긴다 ---------- */
+const GNAME = { bomb: '💣 폭탄 게임', nunchi: '🙊 눈치 게임', race: '👟 달리기', vote: '⚖️ 밸런스 게임' };
+let booted = false; setTimeout(() => booted = true, 6000); // 처음 불러올 때 이미 있던 것은 기록하지 않는다
+function snapshot() { // 지금 큰 화면(캔버스)을 1280px 폭 JPEG 으로
+  return new Promise(res => {
+    try {
+      const w = Math.min(1280, cv.width), h = Math.round(cv.height * w / cv.width), c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(cv, 0, 0, w, h); c.toBlob(b => res(b), 'image/jpeg', .82);
+    } catch { res(null) } // 그림 하나라도 오염되면 캡처 없이 글만
+  });
+}
+async function record(k, text, shot) {
+  if (VIEW || !pin) return;
+  const body = shot ? await snapshot() : null;
+  fetch(`${API}/api/timeline?k=${encodeURIComponent(k)}&text=${encodeURIComponent(text)}`, { method: 'POST', headers: { 'X-Pin': pin }, body: body || new Blob([]) }).catch(() => {});
+}
+function resultText(n) {
+  const L = losersOf(n).map(id => nim(chars.get(id)?.nick || '?'));
+  if (!L.length) return `${GNAME[n.type]} 무승부 · 다 같이 건배 🍻`;
+  return `${GNAME[n.type]} 벌칙 · ${L.join(L.length > 1 ? ' → ' : '')}${L.length > 1 ? ' (파도타기)' : ''} · ${crimeOf(n, losersOf(n)[0])} · ${recordOf(n)}`;
+}
+$('#snapBtn').onclick = () => { sfx('tick'); announce = { text: '📸 찰칵!', t: 0 }; setTimeout(() => record('p' + Date.now(), '📸 기념 촬영', true), 300) };
+$('#tlBtn').onclick = () => open('timeline.html', '_blank', 'noopener');
 /* ---------- 눈치 게임 · 달리기 · 밸런스 게임 ---------- */
 let raceTaps = 0, raceSent = 0, playKey = '';
 const inPlay = () => VIEW && !!myself && G.state === 'run' && ['nunchi', 'race', 'vote'].includes(G.type) && !!G.players?.includes(ME);
