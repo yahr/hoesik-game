@@ -652,9 +652,12 @@ function explode(n) {
   if (n.loser === ME && myself) return boomMine(n, c);
   setTimeout(() => G.id === n.id && G.state === 'boom' && poster(n, c), VIEW ? 900 : 1700);
 }
-function faceCanvas(c, k = 'shock') {
-  const cv2 = document.createElement('canvas'), f = c?.frames?.[k] || c?.frames?.s;
-  if (!f) return cv2;
+function faceCanvas(c, k = 'shock', cv2 = document.createElement('canvas')) {
+  const f = c?.frames?.[k] || c?.frames?.s;
+  if (!f) { // 캐릭터 그림이 아직 안 왔으면(막 연 화면) 올 때까지 기다렸다 채운다
+    if (c && (cv2.tries = (cv2.tries || 0) + 1) < 40) setTimeout(() => faceCanvas(chars.get(c.id) || c, k, cv2), 300);
+    return cv2;
+  }
   const s = Math.max(f.w, f.h); cv2.width = cv2.height = s;
   const g2 = cv2.getContext('2d'); g2.imageSmoothingEnabled = false; g2.drawImage(f.img, f.sx, f.sy, f.w, f.h, (s - f.w) / 2, (s - f.h) / 2, f.w, f.h);
   return cv2;
@@ -670,7 +673,7 @@ function boomMine(n, c) {
   const card = document.createElement('div'); card.className = 'card';
   card.innerHTML = `<div class="siren">🚨 폭탄이 터졌어요 🚨</div><div class="tag">벌칙자</div><h2>${esc(nim(c?.nick || '나'))}</h2><div class="raise">📢 이 폰을 머리 위로 들어 보여 주세요</div><p>큰 화면에 수배 전단이 붙었어요. 벌칙을 기다려 주세요 😇</p>`;
   el.append(card);
-  setTimeout(() => card.insertBefore(faceCanvas(chars.get(n.loser) || c), card.children[2]), 1100); // 그림이 늦게 와도 얼굴이 들어가게
+  card.insertBefore(faceCanvas(chars.get(n.loser) || c), card.children[2]);
 }
 const PICK = (a, n, k) => a[(Math.floor(n / 7) + k) % a.length]; // 같은 판이면 모든 화면에 같은 문구
 function poster(n, c) {
