@@ -17,6 +17,15 @@ database_id = "b04b29d3-83b4-4455-be55-55999aa7093f"
 binding = "IMAGES"
 bucket_name = "hoesik-game-images"
 
+# 실시간 전달(회식장 화면에 바로 보내기). 무료 요금제는 SQLite 방식 DO 만 쓸 수 있다
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
 [vars]
 GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image"
 # API 를 부를 수 있는 화면 주소(쉼표로 구분)

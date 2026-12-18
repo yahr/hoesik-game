@@ -328,7 +328,11 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 let announce = null;
 async function poll() {
   const st = await fetch(API + '/api/state').then(r => r.json()).catch(() => null);
-  if (!st) return;
+  if (st) apply(st);
+}
+let lastNow = 0;
+function apply(st) { // 폴링 응답과 실시간 알림이 같은 모양으로 들어온다
+  if (st.game?.now < lastNow) return; lastNow = st.game?.now || lastNow; // 늦게 도착한 옛 응답은 버린다
   const list = st.players;
   const seen = new Set();
   for (const p of list) {
@@ -749,13 +753,22 @@ function drawBombFx(dt) {
 
 await document.fonts.load(`20px 'Do Hyeon'`).catch(() => {});
 await loadEvent(); poll();
-// 무료 한도(하루 10만 건, 전먹대와 같이 씀) 아끼기: 폰은 평소 10초 · 게임 중 1초, 화면을 안 보고 있으면 쉰다. 큰 화면(마스터)은 평소 2초
-const POLL = () => G.state === 'run' ? 1000 : VIEW ? 10000 : 2000;
-let pollTimer;
+// 바뀐 것은 서버가 실시간 연결(WebSocket)로 바로 보내 준다(누른 지 1초 안). 무료 한도(하루 10만 건, 전먹대와 같이 씀)를 아끼려고
+// 폴링은 안전망으로만: 연결돼 있으면 60초, 끊겼으면 폰 10초 · 큰 화면 2초. 폭탄 게임 중엔 1초(터지는 건 서버가 읽을 때 정해진다)
+let ws, wsUp = false, wsWait = 1000, pollTimer, evTick = 0;
+const POLL = () => G.state === 'run' ? 1000 : wsUp ? 60000 : VIEW ? 10000 : 2000;
 const schedule = () => { clearTimeout(pollTimer); pollTimer = setTimeout(async () => { if (!(VIEW && document.hidden)) await poll(); schedule() }, POLL()) };
-schedule();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); schedule() } }); // 다시 보면 바로 확인
-setInterval(() => { if (!(VIEW && document.hidden)) loadEvent() }, VIEW ? 30000 : 5000);
+function live() {
+  if (ws && ws.readyState < 2) return;
+  ws = new WebSocket(API.replace(/^http/, 'ws') + '/api/live');
+  ws.onopen = () => { wsUp = true; wsWait = 1000; poll(); schedule() }; // 끊긴 사이에 바뀐 것을 한 번 읽는다
+  ws.onmessage = e => { if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data) } catch { return } m.t === 'event' ? loadEvent() : apply(m) };
+  ws.onclose = () => { wsUp = false; schedule(); if (!(VIEW && document.hidden)) setTimeout(live, wsWait = Math.min(wsWait * 2, 30000)) }; // 안 보는 폰은 다시 볼 때 잇는다
+}
+live(); schedule();
+setInterval(() => { if (wsUp) ws.send('ping') }, 25000); // 연결 유지(서버가 깨지 않고 답한다)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { live(); poll(); schedule() } }); // 다시 보면 바로 확인
+setInterval(() => { if (!(VIEW && document.hidden) && !(wsUp && ++evTick % 4)) loadEvent() }, VIEW ? 30000 : 5000); // 설정 바뀜도 실시간으로 오니 연결돼 있으면 4배 느리게
 requestAnimationFrame(loop);
 </script>
 </body>

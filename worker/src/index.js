@@ -1,3 +1,4 @@
+import { DurableObject } from 'cloudflare:workers';
 // 회식 게임 API (Cloudflare Worker). 화면은 GitHub Pages(docs/), 이 Worker 는 API 만 맡는다(로컬 wrangler dev 는 docs/ 도 같이 띄운다).
 // 저장: D1(참가자 · 설정 · 횟수 기록), R2(캐릭터 atlas · 로고 · 유니폼 · 장소 배경). 사진 원본 · AI 원본 시트는 저장하지 않는다.
 // 무료 요금제 CPU 10ms 안에 들도록 큰 그림은 풀지 않는다: AI 응답은 그대로 흘려보내고(폰이 잘라 atlas 만 올림), 그림은 R2 스트림으로 주고받는다.
@@ -97,6 +98,39 @@ async function liveGame(env) {
 // 내보내지 않는 것: 터지는 시각(end), 시작 시각(start), 받은 시각(at, 첫 사람은 시작 + 15초라 시작 시각이 드러난다).
 // 대신 지금 든 사람이 넘겨야 할 때까지 남은 ms(left)만 준다
 const pubGame = g => { const { end, start, at, ...rest } = g, t = now(); return { ...rest, left: g.state === 'run' ? Math.max(0, at + (g.hold || HOLD_MS) - t) : 0, now: t } };
+async function playersOf(env) {
+  const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et, cup FROM players ORDER BY at').all()).results;
+  return rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null }));
+}
+const stateOf = async env => ({ players: await playersOf(env), game: pubGame(await liveGame(env)) });
+
+// ---- 실시간 전달: 바뀐 상태를 열려 있는 회식장 화면 모두에 바로 보낸다(Durable Object + WebSocket, 쉬는 동안 잠듦) ----
+// 요청 수: 화면 연결 1번 = 1건, 서버가 보내는 메시지는 세지 않는다. 바꾸는 요청마다 보내기 1건(DO)
+export class Room extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')) } // 연결 유지 확인은 깨우지 않고 답한다
+  async fetch(req) {
+    if (req.headers.get('Upgrade') === 'websocket') {
+      if (this.ctx.getWebSockets().length >= 300) return new Response('full', { status: 429 });
+      const [client, server] = Object.values(new WebSocketPair());
+      this.ctx.acceptWebSocket(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    const body = await req.text();
+    for (const ws of this.ctx.getWebSockets()) try { ws.send(body) } catch {}
+    return new Response('ok');
+  }
+  webSocketMessage() {}
+  webSocketClose(ws, code) { try { ws.close(code === 1005 || code === 1006 ? 1000 : code) } catch {} }
+}
+const room = env => env.ROOM.get(env.ROOM.idFromName('room'));
+async function push(env, kind) {
+  try { await room(env).fetch('https://room/push', { method: 'POST', body: JSON.stringify(kind === 'event' ? { t: 'event' } : { t: 'state', ...await stateOf(env) }) }) }
+  catch (e) { console.warn('실시간 전달 실패', String(e).slice(0, 200)) } // 못 보내도 화면은 폴링으로 따라온다
+}
+// 성공하면 화면에 바로 알릴 요청: state = 참가자 · 게임이 바뀜, event = 회사 · 그림 설정이 바뀜
+const PUSH = { '/api/me': 'state', '/api/bomb': 'state', '/api/game': 'state', '/api/kick': 'state', '/api/reset': 'state', '/api/avatar': 'state', '/api/drink': 'state', '/api/setup': 'event' };
+const pushKind = (p, method) => method === 'POST' && (PUSH[p] || (/^\/api\/blob\/(logo|uniform|bg)$/.test(p) ? 'event' : ''));
+
 const okIds = async (env, not = '') => (await env.DB.prepare("SELECT id FROM players WHERE status = 'ok' AND id != ?").bind(not).all()).results.map(r => r.id);
 
 async function route(req, env, url, ip) {
@@ -107,11 +141,8 @@ async function route(req, env, url, ip) {
     const o = await env.IMAGES.get('ev/' + m[1]);
     return o && o.size ? new Response(o.body, { headers: { 'Content-Type': o.httpMetadata?.contentType || 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
   }
-  if (p === '/api/players' || p === '/api/state') { // state = 참가자 + 게임(회식장 화면이 1~2초마다 읽는다)
-    const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et, cup FROM players ORDER BY at').all()).results;
-    const players = rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null }));
-    return json(p === '/api/players' ? players : { players, game: pubGame(await liveGame(env)) }, 200, { 'Cache-Control': 'no-store' });
-  }
+  if (p === '/api/players') return json(await playersOf(env), 200, { 'Cache-Control': 'no-store' });
+  if (p === '/api/state') return json(await stateOf(env), 200, { 'Cache-Control': 'no-store' }); // 회식장 화면: 실시간 연결이 끊겼을 때 · 폭탄 게임 중에 읽는다
   if ((m = /^\/api\/atlas\/([\w-]{1,20})$/.exec(p))) {
     const o = await env.IMAGES.get('atlas/' + m[1]);
     return o ? new Response(o.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
@@ -254,7 +285,7 @@ async function route(req, env, url, ip) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), origin = req.headers.get('Origin');
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('not found', { status: 404 });
     // 허락한 화면 주소(GitHub Pages · 로컬)에서 온 요청만 받는다. 그림 GET 은 <img> 로 읽으니 Origin 이 없다
@@ -266,11 +297,14 @@ export default {
     };
     if (req.method === 'OPTIONS') return new Response(null, { status: allowed ? 204 : 403, headers: cors });
     if (!allowed) return json({ error: 'forbidden' }, 403, cors);
+    if (url.pathname === '/api/live') return req.headers.get('Upgrade') === 'websocket' ? room(env).fetch(req) : json({ error: 'websocket only' }, 426, cors);
     let res;
     try { res = await route(req, env, url, req.headers.get('CF-Connecting-IP') || '?') }
     catch (e) { console.warn('API 오류', String(e).slice(0, 200)); res = json({ error: '요청을 읽지 못했어요' }, 400) }
     res = new Response(res.body, res);
     for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+    const kind = res.ok && pushKind(url.pathname, req.method);
+    if (kind) ctx.waitUntil(push(env, kind)); // 답은 먼저 보내고 알림은 뒤에서
     return res;
   },
 };
