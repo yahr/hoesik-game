@@ -25,6 +25,7 @@ function imageType(u) { // 확장자 · 헤더 말고 파일 앞부분으로 확
   if (u[0] === 0x52 && u[1] === 0x49 && u[2] === 0x46 && u[3] === 0x46 && u[8] === 0x57 && u[9] === 0x45 && u[10] === 0x42 && u[11] === 0x50) return 'image/webp';
   return '';
 }
+const cleanMsg = v => String(v || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e]/g, '').trim().replace(/\s+/g, ' ').slice(0, 30);
 const cleanNick = v => String(v || '').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮]/g, '').trim().replace(/\s+/g, ' ').slice(0, 10);
 
 // ---- 횟수 제한(D1 hits 표) ----
@@ -83,7 +84,7 @@ async function route(req, env, url, ip) {
     return o && o.size ? new Response(o.body, { headers: { 'Content-Type': o.httpMetadata?.contentType || 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
   }
   if (p === '/api/players') {
-    const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell FROM players ORDER BY at').all()).results;
+    const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt FROM players ORDER BY at').all()).results;
     return json(rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null })), 200, { 'Cache-Control': 'no-store' });
   }
   if ((m = /^\/api\/atlas\/([\w-]{1,20})$/.exec(p))) {
@@ -158,7 +159,7 @@ async function route(req, env, url, ip) {
     const uni = await env.IMAGES.get('ev/uniform');
     if (uni) parts.push({ inlineData: { mimeType: uni.httpMetadata?.contentType || 'image/jpeg', data: b64(await uni.arrayBuffer()) } });
     parts[0].text = PROMPT(!!uni);
-    const r = await gemini(env, parts, '1:1');
+    const r = await gemini(env, parts, '5:4'); // 5x4 칸
     const back = pl.sizes ? 'ok' : 'fail';
     if (!r.ok) console.warn('캐릭터 실패', r.status, (await r.text()).slice(0, 200));
     const body = r.ok && await imageBody(r);
@@ -181,6 +182,15 @@ async function route(req, env, url, ip) {
     if (!sizes || !cell || imageType(new Uint8Array(buf, 0, Math.min(12, buf.byteLength))) !== 'image/png' || buf.byteLength > 800_000) return json({ error: '캐릭터를 올리지 못했어요' }, 400);
     await env.IMAGES.put('atlas/' + id, buf, { httpMetadata: { contentType: 'image/png' } });
     await env.DB.prepare("UPDATE players SET sizes = ?, cell = ?, status = 'ok', v = ?, upload = 0 WHERE id = ?").bind(JSON.stringify(sizes), JSON.stringify(cell), now(), id).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/me') { // 참가자가 자기 캐릭터 옮기기(px, py: 바닥 안 0~1 비율) · 한마디 남기기(다음에 바꿀 때까지 유지)
+    const b = await req.json(), id = String(b.id || ''), pl = await env.DB.prepare('SELECT token FROM players WHERE id = ?').bind(id).first();
+    if (!pl || !same(b.token, pl.token)) return json({ error: '내 캐릭터가 아니에요' }, 403);
+    if (await limited(env, 'me:' + id, 40, 60_000)) return json({ error: '조금 천천히 해 주세요' }, 429);
+    const unit = v => typeof v === 'number' && v >= 0 && v <= 1;
+    if (unit(b.px) && unit(b.py)) await env.DB.prepare('UPDATE players SET px = ?, py = ?, mt = ? WHERE id = ?').bind(b.px, b.py, now(), id).run();
+    if (typeof b.msg === 'string') await env.DB.prepare('UPDATE players SET msg = ? WHERE id = ?').bind(cleanMsg(b.msg), id).run();
     return json({ ok: true });
   }
   if (p === '/api/drink') {

@@ -48,16 +48,12 @@
   .done h2 { font: 26px 'Do Hyeon'; text-align: center }
   .done .lead { text-align: center; margin-bottom: 14px }
   .sec { font: 16px 'Do Hyeon'; color: var(--amber); margin: 14px 0 8px }
-  .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px }
   .drinks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
   .drinks button { font: 15px 'Do Hyeon'; color: var(--ink); background: #191127; border: 2px solid var(--line); border-radius: 12px; padding: 6px 4px; cursor: pointer; min-width: 0 }
   .drinks button canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated }
   .drinks button[aria-pressed=true] { border-color: var(--amber); background: #3a2a14; box-shadow: 0 0 0 2px var(--amber) inset }
-  .cell { background: #191127; border: 2px solid var(--line); border-radius: 12px; padding: 6px 4px 4px; text-align: center; min-width: 0 }
-  .cell canvas { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated }
-  .cell span { display: block; font-size: 12px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   .hero { display: flex; justify-content: center; margin: 4px 0 2px }
-  .hero canvas { height: 180px; image-rendering: pixelated; animation: bob 1s ease-in-out infinite alternate }
+  .hero canvas { width: 300px; height: 200px; max-width: 100% }
   @keyframes bob { to { transform: translateY(-6px) } }
 </style>
 </head>
@@ -102,10 +98,6 @@
     <div class="hero"><canvas id="hero"></canvas></div>
     <div class="sec">내 잔 고르기 <small style="color:var(--sub)">건배할 때 이 잔을 들어요</small></div>
     <div class="drinks" id="drinkGrid"></div>
-    <div class="sec">전신 · 8방향</div>
-    <div class="grid" id="bodyGrid"></div>
-    <div class="sec">표정</div>
-    <div class="grid" id="faceGrid"></div>
     <button class="btn ghost" id="redo">다시 그리기</button>
     <a class="btn" id="enter" href="index.html?view">회식장 입장하기 →</a>
     <p class="err" id="err2"></p>
@@ -113,7 +105,7 @@
 </div>
 <script src="config.js"></script>
 <script type="module">
-import { CELLS, BODY, FACES, DRINKS, loadFrames, packAtlas, atlasFrames } from './sprite.js';
+import { CELLS, DRINKS, dirFrame, loadFrames, packAtlas, atlasFrames } from './sprite.js';
 const API = window.API || '';
 const $ = s => document.querySelector(s);
 const store = { get: () => { try { return JSON.parse(localStorage.getItem('hoesik-me')) || {} } catch { return {} } }, set: v => localStorage.setItem('hoesik-me', JSON.stringify(v)) };
@@ -173,14 +165,35 @@ function cellCanvas(f) {
   g.drawImage(f.canvas || f.img, f.sx || 0, f.sy || 0, f.w, f.h, (s - f.w) / 2, s - f.h, f.w, f.h);
   return c;
 }
-let heroT;
+// 위쪽 캐릭터: 팔각형을 따라 걸으며 8방향을 다 보여 주고, 한 바퀴마다 앞에서 내 잔으로 건배
+let heroRAF;
+function walkHero(frames) {
+  const cv = $('#hero'), dpr = devicePixelRatio || 1, W = 300, H = 200, g = cv.getContext('2d');
+  cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const pts = [...Array(8)].map((_, i) => [150 + 100 * Math.cos(i * Math.PI / 4), 150 + 30 * Math.sin(i * Math.PI / 4)]);
+  const sc = 110 / frames.s.h;
+  let i = 0, [x, y] = pts[0], t = 0, toast = 0, key = 's', last = performance.now();
+  cancelAnimationFrame(heroRAF);
+  const tick = now => {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+    if (toast > 0) { toast -= dt; key = me.drink || 'beer' }
+    else {
+      const [tx, ty] = pts[(i + 1) % 8], dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy);
+      if (d < 1.5) { i = (i + 1) % 8; if (i === 2) toast = 1.8 } // 2번 꼭짓점 = 맨 앞 가운데
+      else { const s = Math.min(1, 55 * dt / d); x += dx * s; y += dy * s; key = dirFrame(dx, dy) }
+    }
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#ffffff0d'; g.beginPath(); g.ellipse(150, 150, 128, 44, 0, 0, 7); g.fill();
+    const f = frames[key], w = f.w * sc, h = f.h * sc, bob = toast > 0 ? 0 : Math.abs(Math.sin(t * 9)) * 3;
+    g.fillStyle = '#0007'; g.beginPath(); g.ellipse(x, y, 20, 6, 0, 0, 7); g.fill();
+    g.imageSmoothingEnabled = false; g.drawImage(f.canvas || f.img, f.sx || 0, f.sy || 0, f.w, f.h, x - w / 2, y - h - bob, w, h);
+    heroRAF = requestAnimationFrame(tick);
+  };
+  heroRAF = requestAnimationFrame(tick);
+}
 function renderDone(frames) {
   me.done = true; store.set(me);
   $('#meNick').textContent = /님$/.test(me.nick) ? me.nick : me.nick + '님'; // '대표님님' 막기
-  for (const [box, keys] of [['#bodyGrid', BODY], ['#faceGrid', FACES]]) {
-    $(box).innerHTML = '';
-    for (const k of keys) { const d = document.createElement('div'); d.className = 'cell'; d.append(cellCanvas(frames[k])); d.append(Object.assign(document.createElement('span'), { textContent: LABEL[k] })); $(box).append(d) }
-  }
   // 잔 고르기
   $('#drinkGrid').innerHTML = '';
   for (const k of DRINKS) {
@@ -194,11 +207,7 @@ function renderDone(frames) {
     };
     $('#drinkGrid').append(b);
   }
-  // 위쪽 큰 캐릭터: 8방향으로 한 바퀴 → 내 잔으로 건배
-  const hero = $('#hero'), seq = ['s', 'se', 'e', 'ne', 'n', 'nw', 'w', 'sw', 's', 'drink', 'drink'];
-  let i = 0; clearInterval(heroT);
-  const paint = () => { const k = seq[i++ % seq.length], c = cellCanvas(frames[k === 'drink' ? me.drink || 'beer' : k]); hero.width = c.width; hero.height = c.height; hero.getContext('2d').drawImage(c, 0, 0) };
-  paint(); heroT = setInterval(paint, 600);
+  walkHero(frames);
   $('#enter').href = 'index.html?view&me=' + encodeURIComponent(me.id);
   $('#redo').classList.toggle('hide', !(me.left > 0));
   $('#redo').textContent = `다시 그리기 (${me.left}번 남음)`;

@@ -23,6 +23,12 @@
   /* 아래 도구 */
   #tools { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap }
   #tools a { text-decoration: none }
+  body.view #tools { top: 12px; bottom: auto }
+  #mePanel { position: fixed; left: 12px; right: 12px; bottom: 12px; background: #1d1430ee; border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px 12px }
+  #mePanel p { margin: 0 0 8px; font-size: 14px; color: var(--sub); text-align: center }
+  #msgForm { display: flex; gap: 8px }
+  #msgForm input { flex: 1; min-width: 0; font: 16px 'Gowun Dodum', sans-serif; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--line); background: #120c20; color: var(--ink) }
+  #msgForm button { font: 17px 'Do Hyeon'; border: 0; border-radius: 12px; padding: 0 16px; color: #2b1a00; background: linear-gradient(#ffc969, var(--amber)) }
   #tools button, #tools a, .modal button { font: 18px 'Do Hyeon'; border: 0; border-radius: 12px; padding: 10px 16px; cursor: pointer; color: #2b1a00; background: linear-gradient(#ffc969, var(--amber)); box-shadow: 0 4px 0 #b86f12 }
   #tools button.sub, #tools a.sub, .modal button.sub { background: #2b2045ee; color: var(--sub); box-shadow: 0 4px 0 #120c20; border: 2px solid var(--line) }
   #tools button:active, .modal button:active { transform: translateY(2px); box-shadow: none }
@@ -66,6 +72,12 @@
   <button class="sub" id="qrBtn">QR 숨기기</button>
   <button class="sub" id="setupBtn">⚙ 회식 설정</button>
   <a class="sub hide" id="backBtn" href="join.html">← 내 캐릭터</a>
+</div>
+
+<!-- 참가자 폰(보기 전용): 내 캐릭터 옮기기 · 한마디 -->
+<div id="mePanel" class="hide">
+  <p>바닥을 누르면 내 캐릭터가 그 자리로 가요</p>
+  <form id="msgForm"><input id="msgIn" maxlength="30" placeholder="한마디 남기기 (예: 오늘 제가 쏩니다!)" autocomplete="off"><button>남기기</button></form>
 </div>
 
 <!-- 마스터 비밀번호 -->
@@ -121,7 +133,13 @@ const post = (u, b) => fetch(API + u, { method: 'POST', headers: { 'Content-Type
 let pin = sessionStorage.getItem('hoesik-pin') || '';
 // 보기 전용(참가자 폰, index.html?view&me=<id>): 비밀번호 · 설정 · QR · 내보내기 없이 회식장만 본다
 const Q = new URLSearchParams(location.search), VIEW = Q.has('view'), ME = Q.get('me');
-if (VIEW) { for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn']) $('#' + id).classList.add('hide'); $('#backBtn').classList.remove('hide'); pin = '' }
+const myself = (() => { try { const m = JSON.parse(localStorage.getItem('hoesik-me')); return m?.id === ME ? m : null } catch { return null } })();
+if (VIEW) {
+  for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn']) $('#' + id).classList.add('hide');
+  $('#backBtn').classList.remove('hide'); document.body.classList.add('view'); pin = '';
+  if (myself) $('#mePanel').classList.remove('hide');
+}
+const meApi = b => fetch(API + '/api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: myself.id, token: myself.token, ...b }) }).then(r => r.ok);
 
 /* ---------- 마스터 비밀번호 ---------- */
 let typed = '';
@@ -218,8 +236,10 @@ async function poll() {
     if (p.status === 'fail') continue; // 그리다 실패했거나 아직 못 올린 사람은 회식장에 세우지 않는다
     seen.add(p.id);
     let c = chars.get(p.id);
-    if (!c) { c = { id: p.id, x: rnd(80, area().r - 40), y: rnd(330, 500), tx: 0, ty: 0, wait: rnd(0, 2), drop: 260, frames: null, v: 0 }; c.tx = c.x; c.ty = c.y; chars.set(p.id, c) }
+    if (!c) { c = { id: p.id, x: rnd(80, area().r - 40), y: rnd(...FLOOR()), tx: 0, ty: 0, wait: rnd(0, 2), drop: 260, frames: null, v: 0, mt: 0 }; c.tx = c.x; c.ty = c.y; chars.set(p.id, c); if (p.mt) ({ x: c.x, y: c.y } = floorXY(p.px, p.py)) }
     c.nick = p.nick; c.status = p.status; c.drink = p.drink || 'beer';
+    if (c.id !== ME || !c.msgLocal) c.msg = p.msg || '';
+    if (p.mt && p.mt > c.mt) { c.mt = p.mt; c.pinned = [p.px, p.py]; c.wait = 0 } // 참가자가 옮긴 자리: 그리로 걸어가 머문다
     if (p.status === 'ok' && p.v !== c.v) {
       c.v = p.v;
       const img = new Image(); img.src = `${API}/api/atlas/${p.id}?v=${p.v}`;
@@ -234,16 +254,19 @@ async function poll() {
 const cv = $('#stage'), g = cv.getContext('2d');
 let S = 1, LW = 960, LH = 540, T = 0, cheersT = 0;
 function fit() {
-  const dpr = devicePixelRatio || 1, vh = VIEW ? Math.min(innerHeight, innerWidth * 620 / 760) : innerHeight; // 폰 세로 화면: 회식장을 가로로 눕혀 가운데에
-  cv.style.height = vh + 'px'; cv.style.top = (innerHeight - vh) / 2 + 'px';
-  cv.width = innerWidth * dpr; cv.height = vh * dpr;
-  S = Math.min(vh / 540, innerWidth / 760); LW = innerWidth / S; LH = vh / S;
+  // 폰(보기 전용)은 아래 한마디 칸만큼 비우고, 세로 화면이면 좁고 긴 회식장(논리 폭 430)으로 그려 캐릭터를 크게 보인다
+  const dpr = devicePixelRatio || 1, panel = VIEW && !$('#mePanel').classList.contains('hide') ? $('#mePanel').offsetHeight + 24 : 0, vh = innerHeight - panel;
+  cv.style.height = vh + 'px'; cv.width = innerWidth * dpr; cv.height = vh * dpr;
+  S = VIEW && innerWidth < vh ? innerWidth / 430 : Math.min(vh / 540, innerWidth / 760); LW = innerWidth / S; LH = vh / S;
   g.setTransform(S * dpr, 0, 0, S * dpr, 0, 0);
 }
 addEventListener('resize', fit); fit();
 const WALL = 250;
 function area() { const q = $('#qr').classList.contains('hide') ? 0 : ($('#qr').offsetWidth + 30) / S; return { r: LW - q, cx: (LW - q) / 2 } }
 
+// 바닥 위 비율(0~1) ↔ 화면 좌표. 화면 크기가 달라도(큰 화면 · 폰) 같은 자리에 선다
+const FLOOR = () => [330, Math.max(380, Math.min(LH - 40, LH > 700 ? LH - 40 : 510))]; // 세로 폰은 바닥이 길다
+function floorXY(px, py) { const a = area(), [y0, y1] = FLOOR(); return { x: 50 + px * (a.r - 100), y: y0 + py * (y1 - y0) } }
 function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r) }
 function drawRoom(cx) {
   if (bgImg) { // 회식 장소 도트 배경: 화면을 꽉 채운다(가운데 기준)
@@ -309,7 +332,7 @@ function frameOf(c) {
   return c.face || 's';
 }
 function drawChar(c) {
-  const k = 0.95 + ((c.y - 300) / 220) * 0.45; // 앞(아래)일수록 크게
+  const [fy0, fy1] = FLOOR(), k = 0.95 + Math.min(1, Math.max(0, (c.y - fy0) / (fy1 - fy0))) * 0.4; // 앞(아래)일수록 크게
   const moving = Math.hypot(c.tx - c.x, c.ty - c.y) > 2 && c.wait <= 0 && cheersT <= 0 && !(c.solo > 0);
   const bob = moving ? Math.abs(Math.sin(T * 9 + c.x)) * 3 : Math.sin(T * 2 + c.x) * 0.8;
   const y = c.y - c.drop;
@@ -328,12 +351,23 @@ function drawChar(c) {
   const mine = c.id === ME, nw = g.measureText(c.nick).width + 14; g.fillStyle = mine ? '#ffcf4a' : '#1d1430cc'; rr(c.x - nw / 2, c.y + 6, nw, 20, 6); g.fill();
   g.fillStyle = mine ? '#2b1a00' : '#fff7e8'; g.fillText(c.nick, c.x, c.y + 16.5);
   // 표정 말풍선
+  if (c.msg) { msgBubble(c.x, top - 8, c.msg); return }
   if (c.frames && c.emoteT > 0 && cheersT <= 0) {
     const f = c.frames[c.emote], s = 46, bx = c.x + 8, by = top - 10;
     g.fillStyle = '#fffdf6'; rr(bx - 4, by - s - 4, s + 8, s + 8, 10); g.fill(); g.beginPath(); g.moveTo(bx + 4, by + 3); g.lineTo(bx - 6, by + 12); g.lineTo(bx + 14, by + 3); g.fill();
     const fw = f.w >= f.h ? s : f.w * s / f.h, fh = f.w >= f.h ? f.h * s / f.w : s;
     g.drawImage(f.img, f.sx, f.sy, f.w, f.h, bx + (s - fw) / 2, by - s + (s - fh) / 2, fw, fh);
   }
+}
+function msgBubble(x, y, t) { // 두 줄까지 줄바꿈
+  g.font = `15px 'Gowun Dodum'`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lines = []; let cur = '';
+  for (const ch of t) { if (g.measureText(cur + ch).width > 150 && cur) { lines.push(cur); cur = '' } cur += ch }
+  lines.push(cur);
+  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 20, h = lines.length * 19 + 12, bx = Math.max(4, Math.min(LW - w - 4, x - w / 2));
+  g.fillStyle = '#fffdf6'; rr(bx, y - h - 8, w, h, 10); g.fill();
+  g.beginPath(); g.moveTo(x - 6, y - 9); g.lineTo(x, y); g.lineTo(x + 6, y - 9); g.fill();
+  g.fillStyle = '#2b1a00'; lines.forEach((l, i) => g.fillText(l, bx + w / 2, y - h - 8 + 6 + 19 * i + 10));
 }
 function bubbleText(x, y, t) { g.font = `13px 'Do Hyeon'`; const w = g.measureText(t).width + 16; g.fillStyle = '#fffdf6'; rr(x - w / 2, y - 22, w, 20, 8); g.fill(); g.fillStyle = '#2b1a00'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y - 11.5) }
 
@@ -342,9 +376,11 @@ function update(dt) {
   for (const c of chars.values()) {
     if (c.drop > 0) c.drop = Math.max(0, c.drop - dt * 600);
     c.emoteT = (c.emoteT || 0) - dt; c.solo = (c.solo || 0) - dt;
+    if (c.pinned) ({ x: c.tx, y: c.ty } = floorXY(...c.pinned));
     if (c.wait > 0) { c.wait -= dt; continue }
     const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy);
-    if (d < 2) { c.face = Math.random() < .25 ? ['se', 'sw', 's'][Math.floor(Math.random() * 3)] : 's'; c.wait = rnd(2, 6); c.tx = rnd(50, a.r - 50); c.ty = rnd(320, Math.min(LH - 40, 510)); if (Math.abs(c.tx - c.x) > 220) c.tx = c.x + Math.sign(c.tx - c.x) * 220 }
+    if (d < 2 && c.pinned) { c.face = 's'; c.wait = rnd(2, 5); continue } // 옮긴 자리에서는 돌아다니지 않는다
+    if (d < 2) { c.face = Math.random() < .25 ? ['se', 'sw', 's'][Math.floor(Math.random() * 3)] : 's'; c.wait = rnd(2, 6); c.tx = rnd(50, a.r - 50); c.ty = rnd(...FLOOR()); if (Math.abs(c.tx - c.x) > 220) c.tx = c.x + Math.sign(c.tx - c.x) * 220 }
     else { const sp = 34 * dt / d; c.x += dx * Math.min(1, sp); c.y += dy * Math.min(1, sp) }
     c.x = Math.min(c.x, a.r - 30);
   }
@@ -353,7 +389,7 @@ function update(dt) {
 let emoteClock = 0;
 function randomEmotes(dt) {
   if ((emoteClock -= dt) > 0) return; emoteClock = rnd(0.8, 1.8);
-  const ready = [...chars.values()].filter(c => c.frames && !(c.emoteT > 0)); if (!ready.length) return;
+  const ready = [...chars.values()].filter(c => c.frames && !(c.emoteT > 0) && !c.msg); if (!ready.length) return;
   const c = ready[Math.floor(Math.random() * ready.length)];
   if (Math.random() < 0.2) { c.solo = 2.2; c.soloPose = Math.random() < .5 ? 'dance' : c.drink } else { c.emote = FACES[Math.floor(Math.random() * FACES.length)]; c.emoteT = 2.6 }
 }
@@ -371,13 +407,27 @@ function bigText(t, p) {
 $('#cheersBtn').onclick = () => { cheersT = 3 };
 // 캐릭터를 누르면 내보내기(마스터 비밀번호로 서버에서 지운다)
 cv.addEventListener('click', async e => {
-  if (VIEW) return;
+  if (VIEW) {
+    const me = chars.get(ME); if (!myself || !me) return;
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / S, y = (e.clientY - r.top) / S, a = area(), [y0, y1] = FLOOR();
+    if (y < y0 - 40) return; // 벽은 못 간다
+    const clamp = v => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+    me.pinned = [clamp((x - 50) / (a.r - 100)), clamp((y - y0) / (y1 - y0))]; me.wait = 0; me.mt = Date.now() * 10; // 서버 값이 와도 덮지 않게
+    meApi({ px: me.pinned[0], py: me.pinned[1] });
+    return;
+  }
   const x = e.clientX / S, y = e.clientY / S;
   const hit = [...chars.values()].sort((p, q) => q.y - p.y).find(c => Math.abs(c.x - x) < 26 && y < c.y + 26 && y > c.y - 110);
   if (!hit || !confirm(`${hit.nick} 캐릭터를 회식장에서 내보낼까요?`)) return;
   const r = await post('/api/kick', { pin, id: hit.id });
   if (r.ok) chars.delete(hit.id); else alert(r.error || '내보내지 못했어요');
 });
+$('#msgForm').onsubmit = async e => {
+  e.preventDefault(); const me = chars.get(ME); if (!myself) return;
+  const msg = $('#msgIn').value.trim().slice(0, 30);
+  if (me) { me.msg = msg; me.msgLocal = true }
+  $('#msgIn').blur(); if (!(await meApi({ msg }))) alert('한마디를 남기지 못했어요');
+};
 document.addEventListener('keydown', e => { if (e.key === ' ' && $('#pinModal').classList.contains('hide') && $('#setupModal').classList.contains('hide')) { e.preventDefault(); cheersT = 3 } });
 
 let last = performance.now();

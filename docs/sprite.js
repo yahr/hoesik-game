@@ -1,8 +1,10 @@
 // AI가 그린 캐릭터 시트(5x5 요청) → 프레임 25장(투명 배경, 픽셀 축소). 키잉은 전먹대 assets/sprite.js 에서 가져왔다.
 // 시트 바탕은 마젠타(#FF00FF). AI가 칸을 안 지키고(한 줄에 6명) 진한 보라 칸 선을 긋기도 해서,
 // 정해진 칸으로 자르지 않고 그림 덩어리를 줄 → 칸 순서로 찾는다(findSprites). 못 찾으면 5x5 칸으로 자른다.
-// 칸 순서는 shared/prompts.mjs PROMPT 와 같다. 1~3줄은 전신(8방향 + 춤 + 잔 6가지 건배), 4~5줄은 얼굴.
-export const COLS = 5, ROWS = 5;
+// AI 시트는 5x4(SHEET 순서, shared/prompts.mjs PROMPT 와 같다): 1~2줄 전신(8방향 + 춤 + 건배), 3~4줄 얼굴.
+// 건배 칸은 손에 초록 표시를 쥐고 있고, 그 자리에 미리 만든 잔 그림(drinks.png)을 합성해 잔 6가지 프레임을 만든다.
+// atlas(서버에 올리는 그림)는 예전과 같은 25장(CELLS 순서, 5x5)이라 마스터 화면 · 서버는 그대로다.
+export const COLS = 5, ROWS = 5, SROWS = 4;
 export const CELLS = [
   ['s', '정면'], ['se', '오른쪽 앞'], ['e', '오른쪽'], ['ne', '오른쪽 뒤'], ['n', '뒷모습'],
   ['nw', '왼쪽 뒤'], ['w', '왼쪽'], ['sw', '왼쪽 앞'], ['dance', '춤'], ['beer', '맥주'],
@@ -14,6 +16,9 @@ export const DIRS = ['s', 'se', 'e', 'ne', 'n', 'nw', 'w', 'sw'];
 export const DRINKS = ['beer', 'soju', 'somaek', 'cola', 'cider', 'water'];
 export const BODY = [...DIRS, 'dance', ...DRINKS];
 export const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goofy', 'tipsy', 'shock', 'pout'];
+export const SHEET = [...DIRS, 'dance', 'cheers', ...FACES];
+// drinks.png: DRINKS 순서로 한 줄, 칸 [38,47], 바닥 맞춤(tools/make-drinks.mjs 로 한 번 만든 그림)
+const DRINK_CELL = [38, 47], DRINK_SIZES = [[34, 43], [26, 47], [25, 43], [38, 45], [38, 43], [28, 34]];
 /** 화면 이동 방향(dx, dy; y 는 아래가 +) → 8방향 칸. 아래로 걸으면 정면, 위로 걸으면 뒷모습 */
 export function dirFrame(dx, dy) { return ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'][((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8] }
 
@@ -54,7 +59,7 @@ function keyOut(px, w, h) {
 }
 
 /** 시트의 한 사각형 → 키잉 · 여백 자르기 · scale 배 픽셀 축소한 프레임 {w,h,data} */
-function cropFrame(px, W, x0, y0, w, h, scale) {
+export function cropFrame(px, W, x0, y0, w, h, scale) {
   const cell = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) cell.set(px.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + x0 + w) * 4), y * w * 4);
   keyOut(cell, w, h);
@@ -103,38 +108,66 @@ export function findSprites(px, W, H) {
   return rects;
 }
 
-/** 찾은 사각형 → CELLS 순서. 뒤 10개는 얼굴, 그 앞은 몸.
- *  몸이 15개보다 많으면(AI가 한 칸 더 그림) 앞에서 방향 8 · 춤 · 맥주 · 소주, 뒤에서 소맥 · 콜라 · 사이다 · 물을 고른다 */
+/** 찾은 사각형 → SHEET 순서. 뒤 10개는 얼굴, 그 앞은 몸.
+ *  몸이 10개보다 많으면(AI가 한 칸 더 그림) 앞에서 방향 8 · 춤, 맨 뒤에서 건배를 고른다 */
 export function mapSprites(rects) {
-  if (rects.length < 25) return null;
+  if (rects.length < 20) return null;
   const faces = rects.slice(-10), body = rects.slice(0, -10);
-  return [...body.slice(0, 11), ...body.slice(-4), ...faces];
+  return [...body.slice(0, 9), body[body.length - 1], ...faces];
 }
 
-/** RGBA 시트 → 프레임 25장(CELLS 순서) */
+/** RGBA 시트 → 프레임 20장(SHEET 순서) */
 export function sheetFrames(px, W, H, scale = 3) {
   const rects = mapSprites(findSprites(px, W, H));
   if (rects) return rects.map(r => cropFrame(px, W, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, scale));
-  const out = []; // 덩어리를 못 찾으면 5x5 칸으로 자른다
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const pad = Math.round((W / COLS) * 0.015), x0 = Math.round((c * W) / COLS) + pad, y0 = Math.round((r * H) / ROWS) + pad;
-    out.push(cropFrame(px, W, x0, y0, Math.round(((c + 1) * W) / COLS) - pad - x0, Math.round(((r + 1) * H) / ROWS) - pad - y0, scale));
+  const out = []; // 덩어리를 못 찾으면 5x4 칸으로 자른다
+  for (let r = 0; r < SROWS; r++) for (let c = 0; c < COLS; c++) {
+    const pad = Math.round((W / COLS) * 0.015), x0 = Math.round((c * W) / COLS) + pad, y0 = Math.round((r * H) / SROWS) + pad;
+    out.push(cropFrame(px, W, x0, y0, Math.round(((c + 1) * W) / COLS) - pad - x0, Math.round(((r + 1) * H) / SROWS) - pad - y0, scale));
   }
   return out;
 }
 
-/** 시트 주소 → { s: {canvas,w,h}, ..., pout } 25장. 시트 크기와 관계없이 픽셀 크기가 비슷하도록 scale 을 고른다 */
+/** 건배 프레임에서 초록 표시(손에 쥔 자리)를 찾아 지운다. 돌려줌: {x,y,w,h} 또는 null */
+function takeMarker(f) {
+  const d = f.data; let x0 = f.w, y0 = f.h, x1 = -1, y1 = -1;
+  const green = i => d[i + 3] && d[i + 1] > 140 && d[i + 1] - Math.max(d[i], d[i + 2]) > 70;
+  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) if (green((y * f.w + x) * 4)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  if (x1 < 0 || (x1 - x0 + 1) * (y1 - y0 + 1) < 6) return null;
+  for (let y = Math.max(0, y0 - 1); y <= Math.min(f.h - 1, y1 + 1); y++) for (let x = Math.max(0, x0 - 1); x <= Math.min(f.w - 1, x1 + 1); x++) {
+    const i = (y * f.w + x) * 4; if (d[i + 3] && d[i + 1] > d[i] + 30 && d[i + 1] > d[i + 2] + 30) d[i + 3] = 0; // 가장자리 섞인 초록까지
+  }
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+/** 건배 프레임 + 잔 그림 → 잔을 든 프레임. 잔을 먼저 그리고 캐릭터를 위에 얹어 손가락이 잔 앞에 오게 한다 */
+function withDrink(f, M, drinks, i) {
+  const [dw, dh] = DRINK_SIZES[i], sx = i * DRINK_CELL[0], sy = DRINK_CELL[1] - dh;
+  const k = Math.min(Math.max(M ? M.h * 1.15 : 0, f.h * 0.24), f.h * 0.4) / 43; // 맥주잔 키를 표시 키에 맞춘다
+  const w = Math.max(1, Math.round(dw * k)), h = Math.max(1, Math.round(dh * k));
+  const x = Math.round((M ? M.x + M.w / 2 : f.w * 0.2) - w / 2), y = Math.round((M ? M.y + M.h : f.h * 0.45) - h); // 표시 바닥 = 잔 바닥
+  const X0 = Math.min(0, x), Y0 = Math.min(0, y), c = document.createElement('canvas');
+  c.width = Math.max(f.w, x + w) - X0; c.height = Math.max(f.h, y + h) - Y0;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.drawImage(drinks, sx, sy, dw, dh, x - X0, y - Y0, w, h); g.drawImage(f.canvas, -X0, -Y0);
+  return { canvas: c, w: c.width, h: c.height };
+}
+const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src });
+
+/** 시트 주소 → { s: {canvas,w,h}, ..., pout } 25장(CELLS). 시트 크기와 관계없이 픽셀 크기가 비슷하도록 scale 을 고른다 */
 export async function loadFrames(src) {
-  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src });
+  const [img, drinks] = await Promise.all([loadImg(src), loadImg(new URL('./drinks.png', import.meta.url).href)]);
   const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
-  const scale = Math.max(1, Math.round(cv.width / COLS / 70)); // 1024px 시트 → 3
+  const scale = Math.max(1, Math.round(cv.width / COLS / 70)); // 1024px 폭 시트 → 3
   const fr = sheetFrames(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, scale);
-  return Object.fromEntries(CELLS.map(([k], i) => {
-    const f = fr[i], c = document.createElement('canvas'); c.width = f.w; c.height = f.h;
+  const out = {};
+  SHEET.forEach((k, i) => {
+    const f = fr[i], M = k === 'cheers' ? takeMarker(f) : null, c = document.createElement('canvas'); c.width = f.w; c.height = f.h;
     c.getContext('2d').putImageData(new ImageData(f.data, f.w, f.h), 0, 0);
-    return [k, { canvas: c, w: f.w, h: f.h }];
-  }));
+    out[k] = { canvas: c, w: f.w, h: f.h, M };
+  });
+  DRINKS.forEach((k, i) => { out[k] = withDrink(out.cheers, out.cheers.M, drinks, i) });
+  return out;
 }
 
 /** 프레임 25장 → 한 장짜리 atlas(5x5, 칸 크기 = 가장 큰 프레임). 서버에는 이것만 올린다(수십 KB) */
