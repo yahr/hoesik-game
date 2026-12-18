@@ -435,11 +435,15 @@ function drawBanner(cx) {
   const title = ev.title || '즐거운 회식 시간', company = logoImg ? '' : ev.company || ''; // 로고에 회사 이름이 있으니 로고가 있으면 이름은 뺀다
   let lx = x + 24, tw = w - 48;
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; // 로고는 픽셀 처리하지 않는다
-  if (logoImg) { const lh = 70, lw = Math.min(170, logoImg.naturalWidth * lh / logoImg.naturalHeight); g.drawImage(logoImg, x + 24, y + h / 2 - lh / 2, lw, lh); lx = x + 24 + lw + 18; tw = w - (lw + 66) }
+  if (logoImg) { // 원본 비율 그대로: 가로 · 세로를 같은 배율로 줄여 칸(현수막 폭의 45% × 70)에 넣는다
+    const k = Math.min(w * 0.45 / logoImg.naturalWidth, 70 / logoImg.naturalHeight), lw = logoImg.naturalWidth * k, lh = logoImg.naturalHeight * k;
+    g.drawImage(logoImg, x + 24, y + h / 2 - lh / 2, lw, lh); lx = x + 24 + lw + 18; tw = w - (lw + 66);
+  }
   g.textBaseline = 'middle'; g.textAlign = logoImg ? 'left' : 'center';
   const tx = logoImg ? lx : cx;
-  if (company) { g.fillStyle = '#1d3f8a'; g.font = `22px 'Do Hyeon'`; g.fillText(company, tx, y + 36, tw) }
-  g.fillStyle = '#d6302f'; g.font = `${company ? 40 : 46}px 'Do Hyeon'`; g.fillText(title, tx, y + (company ? 76 : h / 2 + 2), tw);
+  const fitFont = (t, px) => { g.font = `${px}px 'Do Hyeon'`; const m = g.measureText(t).width; if (m > tw) g.font = `${Math.floor(px * tw / m)}px 'Do Hyeon'` }; // 넘치면 눌러 넣지 않고 글자를 작게
+  if (company) { g.fillStyle = '#1d3f8a'; fitFont(company, 22); g.fillText(company, tx, y + 36) }
+  g.fillStyle = '#d6302f'; fitFont(title, company ? 40 : 46); g.fillText(title, tx, y + (company ? 76 : h / 2 + 2));
   g.restore();
 }
 
