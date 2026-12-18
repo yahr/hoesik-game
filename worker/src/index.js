@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import Anthropic from '@anthropic-ai/sdk';
 // 회식 게임 API (Cloudflare Worker). 화면은 GitHub Pages(docs/), 이 Worker 는 API 만 맡는다(로컬 wrangler dev 는 docs/ 도 같이 띄운다).
 // 저장: D1(참가자 · 설정 · 횟수 기록), R2(캐릭터 atlas · 로고 · 유니폼 · 장소 배경). 사진 원본 · AI 원본 시트는 저장하지 않는다.
 // 무료 요금제 CPU 10ms 안에 들도록 큰 그림은 풀지 않는다: AI 응답은 그대로 흘려보내고(폰이 잘라 atlas 만 올림), 그림은 R2 스트림으로 주고받는다.
@@ -231,6 +232,34 @@ async function route(req, env, url, ip) {
     }
     const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: crypto.getRandomValues(new Uint32Array(1))[0], /* 판 번호: 시작 시각을 쓰면 경과 시간이 드러난다 */ state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t + START_GRACE_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (START_GRACE_MS[1] - START_GRACE_MS[0] + 1), passes: 0 };
     await putGame(env, g); return json({ ok: true, game: pubGame(g) });
+  }
+  if (p === '/api/tr') { // 화면 문구 번역(한국어 → 크메르어 · 러시아어). D1 tr 표에 한 번 번역한 것은 다시 쓰고, 없는 것만 Claude 에게 묻는다
+    const b = await req.json(), lang = { km: 'Khmer', ru: 'Russian' }[b.lang];
+    const texts = [...new Set((Array.isArray(b.texts) ? b.texts : []).filter(t => typeof t === 'string' && t.length <= 160 && /[가-힣]/.test(t)))].slice(0, 40);
+    if (!lang || !texts.length) return json({ ok: true, tr: {} });
+    const q = '?,'.repeat(texts.length).slice(0, -1);
+    const have = (await env.DB.prepare(`SELECT src, out FROM tr WHERE lang = ? AND src IN (${q})`).bind(b.lang, ...texts).all()).results;
+    const tr = Object.fromEntries(have.map(r => [r.src, r.out])), miss = texts.filter(t => !(t in tr));
+    if (!miss.length || !env.ANTHROPIC_API_KEY) return json({ ok: true, tr });
+    // ponytail: 비용 상한 — IP당 분당 20번, 표 전체 5000줄. 넘으면 번역 없이 한국어 그대로
+    if (await limited(env, 'tr:' + ip, 20, 60_000) || (await env.DB.prepare('SELECT COUNT(*) n FROM tr').first()).n > 5000) return json({ ok: true, tr });
+    try {
+      const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+      const r = await client.beta.messages.create({
+        model: 'claude-opus-5-5', max_tokens: 8000, output_config: { effort: 'low' },
+        betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+        system: `You translate UI strings of a Korean company year-end party game (phones of factory workers) into ${lang}. Keep it short, friendly and natural for a phone button or label. Keep emoji, punctuation, line breaks and placeholders like {0} {1} exactly. Names after "님" are people's names: keep them. Reply with only a JSON array of strings, same order and length as the input.`,
+        messages: [{ role: 'user', content: JSON.stringify(miss) }],
+      });
+      if (r.stop_reason === 'refusal') return json({ ok: true, tr });
+      const text = r.content.filter(c => c.type === 'text').map(c => c.text).join('');
+      const out = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+      if (Array.isArray(out) && out.length === miss.length) {
+        const ins = miss.map((s, i) => typeof out[i] === 'string' && out[i] ? (tr[s] = out[i].slice(0, 400), env.DB.prepare('INSERT OR IGNORE INTO tr (lang, src, out) VALUES (?, ?, ?)').bind(b.lang, s, tr[s])) : null).filter(Boolean);
+        if (ins.length) await env.DB.batch(ins);
+      }
+    } catch (e) { console.log('tr', e.message) }
+    return json({ ok: true, tr });
   }
   if (p === '/api/host') { // 마스터: 참가자 한 명을 마스터(사회자) 캐릭터로 정하기(빈 id = 없음)
     const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
