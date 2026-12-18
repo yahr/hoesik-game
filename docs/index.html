@@ -218,7 +218,7 @@ async function poll() {
     if (p.status === 'ok' && p.v !== c.v) {
       c.v = p.v;
       const img = new Image(); img.src = `${API}/api/atlas/${p.id}?v=${p.v}`;
-      img.decode().then(() => { const first = !c.frames; c.frames = atlasFrames(img, p.sizes, p.cell); if (first) { c.drop = 260; announce = { text: `${p.nick}님 입장!`, t: 0 }; c.emote = 'beam'; c.emoteT = 3 } }).catch(() => {});
+      img.decode().then(() => { const first = !c.frames; c.frames = atlasFrames(img, p.sizes, p.cell); if (first) { c.drop = 260; announce = { text: `${/님$/.test(p.nick) ? p.nick : p.nick + '님'} 입장!`, t: 0 }; c.emote = 'beam'; c.emoteT = 3 } }).catch(() => {});
     }
   }
   for (const id of chars.keys()) if (!seen.has(id)) chars.delete(id);

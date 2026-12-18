@@ -13,13 +13,13 @@ Rows 1, 2 and 3: FULL BODY, the entire body from the top of the head to the sole
 Cell 1 south: facing the viewer (front view).
 Cell 2 south-east: turned diagonally toward the viewer's lower right (front three-quarter view, facing right).
 Cell 3 east: side view facing the RIGHT edge of the image.
-Cell 4 north-east: turned diagonally away from the viewer toward the upper right (back three-quarter view, facing right), mostly the back of the head visible.
+Cell 4 north-east: turned diagonally away from the viewer toward the upper right (back three-quarter view, facing right), we see mostly the back of the head and back of the body; the eyes and glasses are NOT visible, only a sliver of cheek and one ear.
 Cell 5 north: back view, facing away from the viewer, only the back of the head and body visible.
-Cell 6 north-west: turned diagonally away from the viewer toward the upper left (back three-quarter view, facing left).
+Cell 6 north-west: turned diagonally away from the viewer toward the upper left (back three-quarter view, facing left): mirror of cell 4, mostly the back of the head and body, eyes and glasses NOT visible.
 Cell 7 west: side view facing the LEFT edge of the image.
 Cell 8 south-west: turned diagonally toward the viewer's lower left (front three-quarter view, facing left).
 Cell 9 dance: facing the viewer, dancing happily with one arm up and one knee lifted.
-Cells 10 to 15 are the same toast pose: facing the viewer, raising a drink high in one hand for a toast ("geonbae"), big happy grin. Only the drink changes: SIX DIFFERENT drinks, exactly one cell each, in exactly this order (beer, soju, somaek, cola, cider, water). Never draw the same drink twice and never skip one. Each drink must be clearly recognizable:
+Cells 10 to 15 are the same cheers pose (Korean "geonbae", clinking glasses at a company dinner): the SAME character as every other cell, with the same human head, face, hair and outfit, facing the viewer, raising a drink high in one hand, big happy grin. Never turn the character into bread, food or an object. Only the drink changes: SIX DIFFERENT drinks, exactly one cell each, in exactly this order (beer, soju, somaek, cola, cider, water). Never draw the same drink twice and never skip one. Each drink must be clearly recognizable:
 Cell 10 beer: a large glass beer mug of golden beer with thick white foam.
 Cell 11 soju: a tiny clear Korean soju shot glass filled with clear soju.
 Cell 12 somaek: a tall glass of pale light-golden soju-beer mix with a thin layer of foam.

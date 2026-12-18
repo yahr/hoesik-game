@@ -96,7 +96,7 @@
 
   <!-- 3. 완성 -->
   <section class="card done hide" id="s-done">
-    <h2><span id="meNick"></span>님 입장 완료! 🍻</h2>
+    <h2><span id="meNick"></span> 입장 완료! 🍻</h2>
     <p class="lead">앞에 있는 큰 화면을 보세요. 내 캐릭터가 회식장에 들어갔어요</p>
     <div class="hero"><canvas id="hero"></canvas></div>
     <div class="sec">내 잔 고르기 <small style="color:var(--sub)">건배할 때 이 잔을 들어요</small></div>
@@ -174,7 +174,7 @@ function cellCanvas(f) {
 let heroT;
 function renderDone(frames) {
   me.done = true; store.set(me);
-  $('#meNick').textContent = me.nick;
+  $('#meNick').textContent = /님$/.test(me.nick) ? me.nick : me.nick + '님'; // '대표님님' 막기
   for (const [box, keys] of [['#bodyGrid', BODY], ['#faceGrid', FACES]]) {
     $(box).innerHTML = '';
     for (const k of keys) { const d = document.createElement('div'); d.className = 'cell'; d.append(cellCanvas(frames[k])); d.append(Object.assign(document.createElement('span'), { textContent: LABEL[k] })); $(box).append(d) }
