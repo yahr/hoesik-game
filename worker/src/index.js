@@ -11,6 +11,7 @@ const DRINKS = ['beer', 'soju', 'somaek', 'cola', 'cider', 'water'];
 const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goofy', 'tipsy', 'shock', 'pout'];
 const BLOBS = ['logo', 'uniform', 'bg'];
 const BOMB_MS = [30_000, 60_000]; // 폭탄이 터지는 시간: 이 사이에서 무작위(서버만 안다)
+const HOLD_MS = 5_000;             // 한 사람이 들고 있을 수 있는 최대 시간. 넘기라 안 넘기면 서버가 아무에게나 넘긴다
 
 const json = (d, status = 200, headers = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
 const now = () => Date.now();
@@ -86,11 +87,16 @@ const putGame = (env, g) => env.DB.prepare("INSERT INTO kv (k, v) VALUES ('game'
 // 읽은 값이 그대로일 때만 바꾼다(두 사람이 동시에 넘겨도 하나만 된다)
 const swapGame = async (env, raw, g) => (await env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'game' AND v = ?").bind(JSON.stringify(g), raw).run()).meta.changes === 1;
 async function liveGame(env) {
-  const { raw, g } = await readGame(env);
-  if (g.state !== 'run' || now() < g.end) return g;
-  const b = { ...g, state: 'boom', loser: g.holder };
-  await swapGame(env, raw, b); // 누가 먼저 바꿨어도 결과는 같다
-  return b;
+  const { raw, g } = await readGame(env), t = now();
+  if (g.state !== 'run' || (t < g.end && t < g.at + HOLD_MS)) return g;
+  const n = { ...g };
+  // 5초 넘게 들고 있으면 자동으로 넘긴 것으로 친다(읽는 때가 늦었으면 그 사이 넘김을 차례로 채운다)
+  while (n.at + HOLD_MS <= Math.min(t, n.end)) {
+    const ids = await okIds(env, n.holder); if (!ids.length) break;
+    Object.assign(n, { from: n.holder, holder: pick(ids), at: n.at + HOLD_MS, passes: n.passes + 1, auto: 1 });
+  }
+  if (t >= n.end) Object.assign(n, { state: 'boom', loser: n.holder });
+  return (await swapGame(env, raw, n)) ? n : (await readGame(env)).g; // 다른 요청이 먼저 바꿨으면 그 값을 쓴다
 }
 const pubGame = g => { const { end, ...rest } = g; return { ...rest, now: now() } }; // 터지는 시각은 절대 내보내지 않는다
 const okIds = async (env, not = '') => (await env.DB.prepare("SELECT id FROM players WHERE status = 'ok' AND id != ?").bind(not).all()).results.map(r => r.id);
@@ -152,7 +158,7 @@ async function route(req, env, url, ip) {
     if (b.action !== 'bomb') return json({ error: '없는 게임이에요' }, 400);
     const ids = await okIds(env);
     if (ids.length < 2) return json({ error: '두 명 이상 입장해야 시작할 수 있어요' }, 400);
-    const t = now(), g = { type: 'bomb', id: t, state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t, passes: 0 };
+    const t = now(), g = { type: 'bomb', hold: HOLD_MS, id: t, state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t, passes: 0 };
     await putGame(env, g); return json({ ok: true, game: pubGame(g) });
   }
   if (p === '/api/reset' || p === '/api/kick') {
@@ -234,7 +240,7 @@ async function route(req, env, url, ip) {
       if (g.holder !== id) return json({ error: '폭탄이 이미 넘어갔어요', game: pubGame(g) }, 409);
       const ids = await okIds(env, id);
       if (!ids.length) return json({ error: '넘길 사람이 없어요', game: pubGame(g) }, 409);
-      const n = { ...g, holder: pick(ids), from: id, at: now(), passes: g.passes + 1 };
+      const n = { ...g, holder: pick(ids), from: id, at: now(), passes: g.passes + 1, auto: 0 };
       if (await swapGame(env, raw, n)) return json({ ok: true, game: pubGame(n) });
     }
     return json({ error: '한 번 더 눌러 주세요' }, 409);
