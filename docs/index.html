@@ -21,7 +21,7 @@
   #qr .url { font-size: 11px; color: #9b8460; word-break: break-all }
   #qr .count { margin-top: 10px; font: 22px 'Do Hyeon'; background: var(--amber); border-radius: 12px; padding: 6px }
   /* 아래 도구 */
-  #tools { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap }
+  #tools { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; z-index: 9 } /* 수배 전단(z 8) 위: 전단이 떠도 '내리기'를 누를 수 있게 */
   #tools a { text-decoration: none }
   body.view #tools { top: 12px; bottom: auto }
   #mePanel { position: fixed; left: 12px; right: 12px; bottom: 12px; background: #1d1430ee; border: 2px solid var(--line); border-radius: 16px; padding: 10px 12px 12px }
