@@ -22,8 +22,9 @@
   #qr .count { margin-top: 10px; font: 22px 'Do Hyeon'; background: var(--amber); border-radius: 12px; padding: 6px }
   /* 아래 도구 */
   #tools { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap }
-  #tools button, .modal button { font: 18px 'Do Hyeon'; border: 0; border-radius: 12px; padding: 10px 16px; cursor: pointer; color: #2b1a00; background: linear-gradient(#ffc969, var(--amber)); box-shadow: 0 4px 0 #b86f12 }
-  #tools button.sub, .modal button.sub { background: #2b2045ee; color: var(--sub); box-shadow: 0 4px 0 #120c20; border: 2px solid var(--line) }
+  #tools a { text-decoration: none }
+  #tools button, #tools a, .modal button { font: 18px 'Do Hyeon'; border: 0; border-radius: 12px; padding: 10px 16px; cursor: pointer; color: #2b1a00; background: linear-gradient(#ffc969, var(--amber)); box-shadow: 0 4px 0 #b86f12 }
+  #tools button.sub, #tools a.sub, .modal button.sub { background: #2b2045ee; color: var(--sub); box-shadow: 0 4px 0 #120c20; border: 2px solid var(--line) }
   #tools button:active, .modal button:active { transform: translateY(2px); box-shadow: none }
   /* 비밀번호 · 설정 */
   .modal { position: fixed; inset: 0; background: #0d0818e6; display: flex; padding: 16px; z-index: 10; overflow-y: auto }
@@ -64,6 +65,7 @@
   <button id="cheersBtn">🍻 다 같이 건배</button>
   <button class="sub" id="qrBtn">QR 숨기기</button>
   <button class="sub" id="setupBtn">⚙ 회식 설정</button>
+  <a class="sub hide" id="backBtn" href="join.html">← 내 캐릭터</a>
 </div>
 
 <!-- 마스터 비밀번호 -->
@@ -117,6 +119,9 @@ const API = window.API || '';
 const $ = s => document.querySelector(s);
 const post = (u, b) => fetch(API + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(async r => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) }));
 let pin = sessionStorage.getItem('hoesik-pin') || '';
+// 보기 전용(참가자 폰, index.html?view&me=<id>): 비밀번호 · 설정 · QR · 내보내기 없이 회식장만 본다
+const Q = new URLSearchParams(location.search), VIEW = Q.has('view'), ME = Q.get('me');
+if (VIEW) { for (const id of ['pinModal', 'qr', 'qrBtn', 'setupBtn', 'cheersBtn']) $('#' + id).classList.add('hide'); $('#backBtn').classList.remove('hide'); pin = '' }
 
 /* ---------- 마스터 비밀번호 ---------- */
 let typed = '';
@@ -134,7 +139,7 @@ async function press(k) {
     typed = ''; dots();
   }
 }
-if (pin) post('/api/login', { pin }).then(r => r.ok ? $('#pinModal').classList.add('hide') : sessionStorage.removeItem('hoesik-pin'));
+if (pin && !VIEW) post('/api/login', { pin }).then(r => r.ok ? $('#pinModal').classList.add('hide') : sessionStorage.removeItem('hoesik-pin'));
 
 /* ---------- 회식 설정(업체 · 로고) ---------- */
 let ev = { company: '', title: '', v: -1 }, logoImg = null, bgImg = null, picked = {}, pickKind = '';
@@ -229,8 +234,10 @@ async function poll() {
 const cv = $('#stage'), g = cv.getContext('2d');
 let S = 1, LW = 960, LH = 540, T = 0, cheersT = 0;
 function fit() {
-  const dpr = devicePixelRatio || 1; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-  S = Math.min(innerHeight / 540, innerWidth / 760); LW = innerWidth / S; LH = innerHeight / S;
+  const dpr = devicePixelRatio || 1, vh = VIEW ? Math.min(innerHeight, innerWidth * 620 / 760) : innerHeight; // 폰 세로 화면: 회식장을 가로로 눕혀 가운데에
+  cv.style.height = vh + 'px'; cv.style.top = (innerHeight - vh) / 2 + 'px';
+  cv.width = innerWidth * dpr; cv.height = vh * dpr;
+  S = Math.min(vh / 540, innerWidth / 760); LW = innerWidth / S; LH = vh / S;
   g.setTransform(S * dpr, 0, 0, S * dpr, 0, 0);
 }
 addEventListener('resize', fit); fit();
@@ -318,8 +325,8 @@ function drawChar(c) {
   }
   // 이름표
   g.font = `14px 'Do Hyeon'`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const nw = g.measureText(c.nick).width + 14; g.fillStyle = '#1d1430cc'; rr(c.x - nw / 2, c.y + 6, nw, 20, 6); g.fill();
-  g.fillStyle = '#fff7e8'; g.fillText(c.nick, c.x, c.y + 16.5);
+  const mine = c.id === ME, nw = g.measureText(c.nick).width + 14; g.fillStyle = mine ? '#ffcf4a' : '#1d1430cc'; rr(c.x - nw / 2, c.y + 6, nw, 20, 6); g.fill();
+  g.fillStyle = mine ? '#2b1a00' : '#fff7e8'; g.fillText(c.nick, c.x, c.y + 16.5);
   // 표정 말풍선
   if (c.frames && c.emoteT > 0 && cheersT <= 0) {
     const f = c.frames[c.emote], s = 46, bx = c.x + 8, by = top - 10;
@@ -364,6 +371,7 @@ function bigText(t, p) {
 $('#cheersBtn').onclick = () => { cheersT = 3 };
 // 캐릭터를 누르면 내보내기(마스터 비밀번호로 서버에서 지운다)
 cv.addEventListener('click', async e => {
+  if (VIEW) return;
   const x = e.clientX / S, y = e.clientY / S;
   const hit = [...chars.values()].sort((p, q) => q.y - p.y).find(c => Math.abs(c.x - x) < 26 && y < c.y + 26 && y > c.y - 110);
   if (!hit || !confirm(`${hit.nick} 캐릭터를 회식장에서 내보낼까요?`)) return;

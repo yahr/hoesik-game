@@ -33,6 +33,7 @@
     background: linear-gradient(#ffc969, var(--amber)); box-shadow: 0 5px 0 #b86f12; cursor: pointer }
   .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b86f12 }
   .btn:disabled { filter: grayscale(.8) brightness(.7); cursor: default }
+  a.btn { text-align: center; text-decoration: none }
   .btn.ghost { background: transparent; color: var(--sub); box-shadow: none; border: 2px solid var(--line); font-size: 18px }
   .err { color: #ff8b8b; text-align: center; margin-top: 10px; min-height: 1.5em }
   .hide { display: none !important }
@@ -106,6 +107,7 @@
     <div class="sec">표정</div>
     <div class="grid" id="faceGrid"></div>
     <button class="btn ghost" id="redo">다시 그리기</button>
+    <a class="btn" id="enter" href="index.html?view">회식장 입장하기 →</a>
     <p class="err" id="err2"></p>
   </section>
 </div>
@@ -197,6 +199,7 @@ function renderDone(frames) {
   let i = 0; clearInterval(heroT);
   const paint = () => { const k = seq[i++ % seq.length], c = cellCanvas(frames[k === 'drink' ? me.drink || 'beer' : k]); hero.width = c.width; hero.height = c.height; hero.getContext('2d').drawImage(c, 0, 0) };
   paint(); heroT = setInterval(paint, 600);
+  $('#enter').href = 'index.html?view&me=' + encodeURIComponent(me.id);
   $('#redo').classList.toggle('hide', !(me.left > 0));
   $('#redo').textContent = `다시 그리기 (${me.left}번 남음)`;
   show('done');

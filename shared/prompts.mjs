@@ -22,12 +22,13 @@ Cell 7 west: side view facing the LEFT edge of the image.
 Cell 8 south-west: turned diagonally toward the viewer's lower left (front three-quarter view, facing left).
 Cell 9 dance: facing the viewer, dancing happily with one arm up and one knee lifted.
 Cells 10 to 15 are the same cheers pose (Korean "geonbae", clinking glasses at a company dinner): the SAME character as every other cell, with the same human head, face, hair and outfit, facing the viewer, raising a drink high in one hand, big happy grin. Never turn the character into bread, food or an object. Only the drink changes: SIX DIFFERENT drinks, exactly one cell each, in exactly this order (beer, soju, somaek, cola, cider, water). Never draw the same drink twice and never skip one. Each drink must be clearly recognizable:
-Cell 10 beer: a large glass beer mug of golden beer with thick white foam.
-Cell 11 soju: a tiny clear Korean soju shot glass filled with clear soju.
-Cell 12 somaek: a tall glass of pale light-golden soju-beer mix with a thin layer of foam.
-Cell 13 cola: a glass of dark brown cola with ice cubes and bubbles.
-Cell 14 cider: a glass of clear sparkling lemon-lime soda with bubbles and a lime slice.
-Cell 15 water: a glass of plain clear water.
+Each drink must be instantly recognizable at small pixel size, so every one has its own shape, color and a matching container in the OTHER hand (no brand names, no text, no logos):
+Cell 10 beer: raising a big chunky glass beer mug with a handle (Korean 500cc "jokki"), full of golden yellow beer with a thick white foam head spilling over. Other hand: empty, giving a thumbs up.
+Cell 11 soju: raising a TINY clear shot glass (much smaller than the hand) of clear soju. Other hand: holding a green glass Korean soju bottle with a white label. The green bottle is the key sign of soju.
+Cell 12 somaek: raising a tall straight glass of pale golden soju-beer mix with white foam, and a small shot glass visibly sunk inside the tall glass (a "bomb" drink). Other hand: holding a small green soju bottle and a brown beer bottle together.
+Cell 13 cola: raising a glass of very dark brown, almost black cola with ice cubes and a straw. Other hand: holding a RED soda can.
+Cell 14 cider (Korean lemon-lime soda): raising a glass of clear sparkling soda full of rising bubbles, with a lemon slice. Other hand: holding a bright GREEN soda can.
+Cell 15 water: raising a shiny silver STAINLESS STEEL cup (the kind used at Korean restaurants) of water. Other hand: holding a clear plastic water bottle with a light blue cap.
 
 Rows 4 and 5: FACE CLOSE-UPS, head and shoulders only, facing the viewer. The whole head including all hair and the shoulders must fit INSIDE the cell with clear magenta margin on every side: the head fills about 55% of the cell height and nothing touches the cell edges.
 Cell 16 neutral: expressionless blank face, mouth a flat line.
