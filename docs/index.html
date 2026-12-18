@@ -729,8 +729,13 @@ function drawBombFx(dt) {
 
 await document.fonts.load(`20px 'Do Hyeon'`).catch(() => {});
 await loadEvent(); poll();
-(function next() { setTimeout(async () => { await poll(); next() }, G.state === 'run' ? 1000 : 2000) })(); // 게임 중엔 1초마다
-setInterval(loadEvent, 5000);
+// 무료 한도(하루 10만 건, 전먹대와 같이 씀) 아끼기: 폰은 평소 10초 · 게임 중 1초, 화면을 안 보고 있으면 쉰다. 큰 화면(마스터)은 평소 2초
+const POLL = () => G.state === 'run' ? 1000 : VIEW ? 10000 : 2000;
+let pollTimer;
+const schedule = () => { clearTimeout(pollTimer); pollTimer = setTimeout(async () => { if (!(VIEW && document.hidden)) await poll(); schedule() }, POLL()) };
+schedule();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); schedule() } }); // 다시 보면 바로 확인
+setInterval(() => { if (!(VIEW && document.hidden)) loadEvent() }, VIEW ? 30000 : 5000);
 requestAnimationFrame(loop);
 </script>
 </body>

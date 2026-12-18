@@ -198,7 +198,7 @@ function watchGame() {
   watching = setInterval(async () => {
     const st = await fetch(API + '/api/state').then(r => r.json()).catch(() => null), g = st?.game;
     if (g?.state === 'run' && sessionStorage.getItem('hoesik-game') !== String(g.id)) { sessionStorage.setItem('hoesik-game', String(g.id)); location.href = $('#enter').href }
-  }, 4000);
+  }, 10000); // 무료 한도 아끼기: 평소 10초(첫 사람은 서버가 준비 시간을 더 준다)
 }
 function renderDone(frames) {
   me.done = true; store.set(me);
