@@ -10,6 +10,7 @@ const BUSY_MS = 120_000;    // 그리는 중 상태가 이보다 오래되면 �
 const DRINKS = ['beer', 'soju', 'somaek', 'cola', 'cider', 'water'];
 const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goofy', 'tipsy', 'shock', 'pout'];
 const BLOBS = ['logo', 'uniform', 'bg'];
+const BOMB_MS = [30_000, 60_000]; // 폭탄이 터지는 시간: 이 사이에서 무작위(서버만 안다)
 
 const json = (d, status = 200, headers = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
 const now = () => Date.now();
@@ -76,6 +77,24 @@ async function eventInfo(env, origin) {
 }
 const bump = env => env.DB.prepare("INSERT INTO kv (k, v) VALUES ('ver', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(now())).run();
 
+// ---- 게임(kv 'game' 한 줄 JSON) ----
+// 폭탄: { type:'bomb', id, state:'run'|'boom'|'off', start, end(비밀), holder, from, at, passes, loser }
+// 터지는 때는 따로 시계를 두지 않고, 누가 상태를 읽을 때 지났으면 그때 터뜨린다(폰들이 1초마다 읽는다)
+const pick = a => a[crypto.getRandomValues(new Uint32Array(1))[0] % a.length];
+async function readGame(env) { const r = await env.DB.prepare("SELECT v FROM kv WHERE k = 'game'").first(); return { raw: r?.v ?? null, g: r ? JSON.parse(r.v) : { state: 'off' } } }
+const putGame = (env, g) => env.DB.prepare("INSERT INTO kv (k, v) VALUES ('game', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(g)).run();
+// 읽은 값이 그대로일 때만 바꾼다(두 사람이 동시에 넘겨도 하나만 된다)
+const swapGame = async (env, raw, g) => (await env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'game' AND v = ?").bind(JSON.stringify(g), raw).run()).meta.changes === 1;
+async function liveGame(env) {
+  const { raw, g } = await readGame(env);
+  if (g.state !== 'run' || now() < g.end) return g;
+  const b = { ...g, state: 'boom', loser: g.holder };
+  await swapGame(env, raw, b); // 누가 먼저 바꿨어도 결과는 같다
+  return b;
+}
+const pubGame = g => { const { end, ...rest } = g; return { ...rest, now: now() } }; // 터지는 시각은 절대 내보내지 않는다
+const okIds = async (env, not = '') => (await env.DB.prepare("SELECT id FROM players WHERE status = 'ok' AND id != ?").bind(not).all()).results.map(r => r.id);
+
 async function route(req, env, url, ip) {
   const p = url.pathname, POST = req.method === 'POST';
   let m;
@@ -84,9 +103,10 @@ async function route(req, env, url, ip) {
     const o = await env.IMAGES.get('ev/' + m[1]);
     return o && o.size ? new Response(o.body, { headers: { 'Content-Type': o.httpMetadata?.contentType || 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' } }) : json({ error: 'none' }, 404);
   }
-  if (p === '/api/players') {
+  if (p === '/api/players' || p === '/api/state') { // state = 참가자 + 게임(회식장 화면이 1~2초마다 읽는다)
     const rows = (await env.DB.prepare('SELECT id, nick, drink, status, tries, v, bt, sizes, cell, px, py, msg, mt, emote, et FROM players ORDER BY at').all()).results;
-    return json(rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null })), 200, { 'Cache-Control': 'no-store' });
+    const players = rows.map(r => ({ ...r, sizes: r.sizes ? JSON.parse(r.sizes) : null, cell: r.cell ? JSON.parse(r.cell) : null }));
+    return json(p === '/api/players' ? players : { players, game: pubGame(await liveGame(env)) }, 200, { 'Cache-Control': 'no-store' });
   }
   if ((m = /^\/api\/atlas\/([\w-]{1,20})$/.exec(p))) {
     const o = await env.IMAGES.get('atlas/' + m[1]);
@@ -125,6 +145,15 @@ async function route(req, env, url, ip) {
     const body = r.ok && await imageBody(r);
     if (!body) return json({ error: '배경을 못 만들었어요. 다시 해 주세요' }, 502);
     return new Response(body, { headers: { 'Content-Type': 'application/json' } });
+  }
+  if (p === '/api/game') { // 마스터: 폭탄 게임 시작(bomb) · 끝내기(stop)
+    const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
+    if (b.action === 'stop') { await putGame(env, { state: 'off' }); return json({ ok: true, game: { state: 'off' } }) }
+    if (b.action !== 'bomb') return json({ error: '없는 게임이에요' }, 400);
+    const ids = await okIds(env);
+    if (ids.length < 2) return json({ error: '두 명 이상 입장해야 시작할 수 있어요' }, 400);
+    const t = now(), g = { type: 'bomb', id: t, state: 'run', start: t, end: t + BOMB_MS[0] + crypto.getRandomValues(new Uint32Array(1))[0] % (BOMB_MS[1] - BOMB_MS[0] + 1), holder: pick(ids), from: '', at: t, passes: 0 };
+    await putGame(env, g); return json({ ok: true, game: pubGame(g) });
   }
   if (p === '/api/reset' || p === '/api/kick') {
     const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
@@ -194,6 +223,21 @@ async function route(req, env, url, ip) {
     if (FACES.includes(b.emote)) await env.DB.prepare('UPDATE players SET emote = ?, et = ? WHERE id = ?').bind(b.emote, now(), id).run();
     if (typeof b.msg === 'string') await env.DB.prepare('UPDATE players SET msg = ? WHERE id = ?').bind(cleanMsg(b.msg), id).run();
     return json({ ok: true });
+  }
+  if (p === '/api/bomb') { // 폭탄 든 사람이 넘기기: 나 말고 아무에게나
+    const b = await req.json(), id = String(b.id || ''), pl = await env.DB.prepare('SELECT token FROM players WHERE id = ?').bind(id).first();
+    if (!pl || !same(b.token, pl.token)) return json({ error: '내 캐릭터가 아니에요' }, 403);
+    if (await limited(env, 'bomb:' + id, 30, 60_000)) return json({ error: '조금 천천히 넘겨요' }, 429);
+    for (let i = 0; i < 3; i++) {
+      const g0 = await liveGame(env), { raw, g } = await readGame(env);
+      if (g0.state !== 'run' || g.state !== 'run') return json({ error: '게임이 끝났어요', game: pubGame(g0) }, 409);
+      if (g.holder !== id) return json({ error: '폭탄이 이미 넘어갔어요', game: pubGame(g) }, 409);
+      const ids = await okIds(env, id);
+      if (!ids.length) return json({ error: '넘길 사람이 없어요', game: pubGame(g) }, 409);
+      const n = { ...g, holder: pick(ids), from: id, at: now(), passes: g.passes + 1 };
+      if (await swapGame(env, raw, n)) return json({ ok: true, game: pubGame(n) });
+    }
+    return json({ error: '한 번 더 눌러 주세요' }, 409);
   }
   if (p === '/api/drink') {
     const b = await req.json(), pl = await env.DB.prepare('SELECT token FROM players WHERE id = ?').bind(String(b.id || '')).first();

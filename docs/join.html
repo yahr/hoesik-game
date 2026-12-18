@@ -191,6 +191,15 @@ function walkHero(frames) {
   };
   heroRAF = requestAnimationFrame(tick);
 }
+// 완료 화면에 있는 사람도 게임이 시작되면 회식장 화면으로 데려간다(판마다 한 번만)
+let watching = 0;
+function watchGame() {
+  if (watching) return;
+  watching = setInterval(async () => {
+    const st = await fetch(API + '/api/state').then(r => r.json()).catch(() => null), g = st?.game;
+    if (g?.state === 'run' && sessionStorage.getItem('hoesik-game') !== String(g.id)) { sessionStorage.setItem('hoesik-game', String(g.id)); location.href = $('#enter').href }
+  }, 4000);
+}
 function renderDone(frames) {
   me.done = true; store.set(me);
   $('#meNick').textContent = /님$/.test(me.nick) ? me.nick : me.nick + '님'; // '대표님님' 막기
@@ -212,6 +221,7 @@ function renderDone(frames) {
   $('#redo').classList.toggle('hide', !(me.left > 0));
   $('#redo').textContent = `다시 그리기 (${me.left}번 남음)`;
   show('done');
+  watchGame();
 }
 
 // 처음 열 때: 회식 정보 → 이 브라우저가 이번 회식에 이미 입장했는지 본다
