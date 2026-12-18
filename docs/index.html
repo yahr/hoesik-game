@@ -168,7 +168,7 @@
 <div id="bombMe" class="hide">
   <h2>폭탄이 나한테 왔다!</h2>
   <div class="hold" id="bombMeArt"><span class="sweat">💦</span></div>
-  <p><span id="holdLeft" class="left">5</span>초 안에 넘겨요! 안 넘기면 아무에게나 날아가요</p>
+  <p><span id="holdLeft" class="left">5</span>초 안에 넘겨요! 안 넘기면 그 자리에서 터져요</p>
   <button id="passBtn">넘기기 💨</button>
 </div>
 <div id="boomMe" class="hide"></div>
@@ -678,7 +678,7 @@ function boomMine(n, c) {
 const PICK = (a, n, k) => a[(Math.floor(n / 7) + k) % a.length]; // 같은 판이면 모든 화면에 같은 문구
 function poster(n, c) {
   const nick = nim(c?.nick || '누군가'), drink = KO[c?.drink] || '맥주';
-  const crime = PICK(['폭탄을 끝까지 꼭 끌어안고 있었음', '넘기기 버튼을 끝내 못 찾았음', '눈치 게임 완패', '폭탄과 정이 들어 놓아주지 못함', '“한 번만 더 들고 있을게요”라고 말함'], n.id, 0);
+  const crime = n.why === 'hold' ? '5초 안에 안 넘기고 폭탄을 쥐고 버팀' : PICK(['폭탄을 끝까지 꼭 끌어안고 있었음', '넘기기 버튼을 끝내 못 찾았음', '눈치 게임 완패', '폭탄과 정이 들어 놓아주지 못함', '“한 번만 더 들고 있을게요”라고 말함'], n.id, 0);
   const trait = PICK(['손이 0.1초 느림', '터지기 직전까지 웃고 있었음', '폭탄을 보며 멍때림', '자신감 하나는 최고'], n.id, 1);
   const el = $('#wanted'); el.innerHTML = '';
   const p = document.createElement('div'); p.className = 'poster';

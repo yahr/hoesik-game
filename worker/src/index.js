@@ -11,7 +11,7 @@ const DRINKS = ['beer', 'soju', 'somaek', 'cola', 'cider', 'water'];
 const FACES = ['neutral', 'smile', 'beam', 'wink', 'cool', 'pretty', 'goofy', 'tipsy', 'shock', 'pout'];
 const BLOBS = ['logo', 'uniform', 'bg'];
 const BOMB_MS = [30_000, 60_000]; // 폭탄이 터지는 시간: 이 사이에서 무작위(서버만 안다)
-const HOLD_MS = 5_000;             // 한 사람이 들고 있을 수 있는 최대 시간. 넘기라 안 넘기면 서버가 아무에게나 넘긴다
+const HOLD_MS = 5_000;             // 한 사람이 들고 있을 수 있는 최대 시간. 이 안에 안 넘기면 그 자리에서 터진다
 
 const json = (d, status = 200, headers = {}) => new Response(JSON.stringify(d), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
 const now = () => Date.now();
@@ -89,13 +89,8 @@ const swapGame = async (env, raw, g) => (await env.DB.prepare("UPDATE kv SET v =
 async function liveGame(env) {
   const { raw, g } = await readGame(env), t = now();
   if (g.state !== 'run' || (t < g.end && t < g.at + HOLD_MS)) return g;
-  const n = { ...g };
-  // 5초 넘게 들고 있으면 자동으로 넘긴 것으로 친다(읽는 때가 늦었으면 그 사이 넘김을 차례로 채운다)
-  while (n.at + HOLD_MS <= Math.min(t, n.end)) {
-    const ids = await okIds(env, n.holder); if (!ids.length) break;
-    Object.assign(n, { from: n.holder, holder: pick(ids), at: n.at + HOLD_MS, passes: n.passes + 1, auto: 1 });
-  }
-  if (t >= n.end) Object.assign(n, { state: 'boom', loser: n.holder });
+  // 정한 시간이 되었거나, 5초 안에 안 넘겼으면 든 사람 손에서 터진다(먼저 온 쪽)
+  const n = { ...g, state: 'boom', loser: g.holder, why: g.at + HOLD_MS < g.end ? 'hold' : 'time' };
   return (await swapGame(env, raw, n)) ? n : (await readGame(env)).g; // 다른 요청이 먼저 바꿨으면 그 값을 쓴다
 }
 const pubGame = g => { const { end, ...rest } = g; return { ...rest, now: now() } }; // 터지는 시각은 절대 내보내지 않는다
@@ -240,7 +235,7 @@ async function route(req, env, url, ip) {
       if (g.holder !== id) return json({ error: '폭탄이 이미 넘어갔어요', game: pubGame(g) }, 409);
       const ids = await okIds(env, id);
       if (!ids.length) return json({ error: '넘길 사람이 없어요', game: pubGame(g) }, 409);
-      const n = { ...g, holder: pick(ids), from: id, at: now(), passes: g.passes + 1, auto: 0 };
+      const n = { ...g, holder: pick(ids), from: id, at: now(), passes: g.passes + 1 };
       if (await swapGame(env, raw, n)) return json({ ok: true, game: pubGame(n) });
     }
     return json({ error: '한 번 더 눌러 주세요' }, 409);
