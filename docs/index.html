@@ -575,7 +575,11 @@ cv.addEventListener('click', async e => {
   if (VIEW) return; // 폰은 방향키로 움직인다
   const x = e.clientX / S, y = e.clientY / S;
   const hit = [...chars.values()].sort((p, q) => q.y - p.y).find(c => Math.abs(c.x - x) < 26 && y < c.y + 26 && y > c.y - 110);
-  if (!hit || !confirm(`${hit.nick} 캐릭터를 회식장에서 내보낼까요?`)) return;
+  if (!hit) return;
+  if (hit.id !== HOST && confirm(`${hit.nick} 캐릭터를 👑 마스터로 정할까요?\n(이름이 '마스터'로 바뀌고 게임에서 빠져요. 취소하면 내보내기를 물어요)`)) {
+    const r = await post('/api/host', { pin, id: hit.id }); if (r.ok) { HOST = hit.id; hit.nick = '마스터' } else alert(r.error || '정하지 못했어요'); return;
+  }
+  if (!confirm(`${hit.nick} 캐릭터를 회식장에서 내보낼까요?`)) return;
   const r = await post('/api/kick', { pin, id: hit.id });
   if (r.ok) chars.delete(hit.id); else alert(r.error || '내보내지 못했어요');
 });

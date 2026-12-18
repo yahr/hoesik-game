@@ -277,7 +277,9 @@ async function route(req, env, url, ip) {
   }
   if (p === '/api/host') { // 마스터: 참가자 한 명을 마스터(사회자) 캐릭터로 정하기(빈 id = 없음)
     const b = await req.json(), bad = await pinCheck(env, ip, b.pin); if (bad) return bad;
-    await env.DB.prepare("INSERT INTO kv (k, v) VALUES ('host', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(b.id || '').slice(0, 20)).run();
+    const id = String(b.id || '').slice(0, 20);
+    await env.DB.batch([env.DB.prepare("INSERT INTO kv (k, v) VALUES ('host', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(id),
+      env.DB.prepare("UPDATE players SET nick = '마스터' WHERE id = ?").bind(id)]); // 마스터 캐릭터는 이름도 '마스터'
     return json({ ok: true });
   }
   if (p === '/api/reset' || p === '/api/kick') {
@@ -285,7 +287,7 @@ async function route(req, env, url, ip) {
     const ids = p === '/api/reset' ? (await env.DB.prepare('SELECT id FROM players').all()).results.map(r => r.id) : [String(b.id)];
     if (ids.length) await env.IMAGES.delete(ids.map(id => 'atlas/' + id));
     if (p === '/api/reset') await env.DB.batch([env.DB.prepare('DELETE FROM players'), env.DB.prepare('DELETE FROM hits WHERE t < ?').bind(now() - 86_400_000),
-      env.DB.prepare("INSERT INTO kv (k, v) VALUES ('round', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(now()))]);
+      env.DB.prepare("INSERT INTO kv (k, v) VALUES ('round', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(now())), env.DB.prepare("DELETE FROM kv WHERE k = 'host'")]);
     else await env.DB.prepare('DELETE FROM players WHERE id = ?').bind(String(b.id)).run();
     return json({ ok: true });
   }
